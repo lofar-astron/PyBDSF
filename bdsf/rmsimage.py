@@ -567,11 +567,12 @@ class Op_rmsimage(Op):
         opts = img.opts
         kappa = map_opts[0]
         spline_rank = opts.spline_rank
+        mean_interp = spline_rank
         cache = {}
         while not rms_ok:
             self.map_2d(data, mean, rms, mask, *map_opts, do_adapt=do_adapt,
                         bright_pt_coords=bright_pt_coords, rms_box2=rms_box2,
-                        logname=logname, ncores=ncores, cache=cache)
+                        logname=logname, ncores=ncores, cache=cache, mean_interp=mean_interp)
             # Only consider finite, unmasked pixels when checking the RMS map
             valid_pixels = np.isfinite(rms)
             if isinstance(mask, np.ndarray):
@@ -658,7 +659,7 @@ class Op_rmsimage(Op):
 
     def map_2d(self, arr, out_mean, out_rms, mask=False,
                kappa=3, box=None, interp=1, do_adapt=False,
-               bright_pt_coords=None, rms_box2=None, logname='', ncores=None, cache=None):
+               bright_pt_coords=None, rms_box2=None, logname='', ncores=None, cache=None, mean_interp=None):
         """Calculate mean&rms maps and store them into provided arrays
 
         Parameters:
@@ -680,6 +681,8 @@ class Op_rmsimage(Op):
                 for the same (box, kappa); must only be shared between calls
                 with the same arr and mask
         """
+        if mean_interp is None:
+            mean_interp = interp
         axes, mean_map1, rms_map1 = self.rms_mean_map(arr, mask, kappa, box, ncores, cache=cache)
         ax = [self.remap_axis(ashp, axv) for (ashp, axv) in zip(arr.shape, axes)][-1::-1]
         if do_adapt:
@@ -695,7 +698,7 @@ class Op_rmsimage(Op):
                 for a1, a2 in zip(axes, axes2)
             ][::-1]
             mapcoord_threaded(rms_map2,  ax2, order=interp, output=out_rms2, ncores=ncores)
-            mapcoord_threaded(mean_map2, ax2, order=interp, output=out_mean2, ncores=ncores)
+            mapcoord_threaded(mean_map2, ax2, order=mean_interp, output=out_mean2, ncores=ncores)
 
             # For each bright source, find nearest points and weight them towards
             # the small scale maps.
@@ -740,7 +743,7 @@ class Op_rmsimage(Op):
         # Interpolate to image coords
         mylog = mylogger.logging.getLogger(logname+"Rmsimage")
         mapcoord_threaded(rms_map,  ax, order=interp, output=out_rms, ncores=ncores)
-        mapcoord_threaded(mean_map, ax, order=interp, output=out_mean, ncores=ncores)
+        mapcoord_threaded(mean_map, ax, order=mean_interp, output=out_mean, ncores=ncores)
 
         # Apply mask to mean_map and rms_map by setting masked values to NaN
         if isinstance(mask, np.ndarray):
