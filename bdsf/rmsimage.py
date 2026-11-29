@@ -507,7 +507,7 @@ class Op_rmsimage(Op):
         mylog = mylogger.logging.getLogger("PyBDSF."+img.log+"Rmsimage.Checkrms  ")
         cdelt = img.wcs_obj.acdelt[:2]
         bm = (img.beam[0], img.beam[1])
-        fw_pix = sqrt(np.prod(bm)/abs(np.prod(cdelt)))
+        fw_pix = sqrt((2.0 * np.pi / const.fwsig**2) * np.prod(bm) / abs(np.prod(cdelt)))
         if img.masked:
             stdsub = np.std(rms[~img.mask_arr])
         else:
@@ -534,7 +534,7 @@ class Op_rmsimage(Op):
         mylog = mylogger.logging.getLogger("PyBDSF."+img.log+"Rmsimage.Checkmean ")
         cdelt = img.wcs_obj.acdelt[:2]
         bm = (img.beam[0], img.beam[1])
-        fw_pix = sqrt(np.prod(bm)/abs(np.prod(cdelt)))
+        fw_pix = sqrt((2.0 * np.pi / const.fwsig**2) * np.prod(bm) / abs(np.prod(cdelt)))
         if img.masked:
             stdsub = np.std(mean[~img.mask_arr])
         else:
