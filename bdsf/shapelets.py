@@ -110,10 +110,11 @@ def shape_findcen(image, mask, basis, beta, nmax, beam_pix): # + check_cen_shape
     non-gaussian cases. """
     from . import functions as func
 
+    if nmax == 0:
+        return func.moment(image, mask)[1]
+
     hc = shapelet_coeff(nmax, basis)
-
-    msk=N.logical_not(mask)
-
+    msk = N.logical_not(mask)
     n,m = image.shape
     cf12 = N.zeros(image.shape, dtype=N.float32)
     cf21 = N.zeros(image.shape, dtype=N.float32)
