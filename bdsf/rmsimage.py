@@ -661,7 +661,7 @@ class Op_rmsimage(Op):
 
 
     def map_2d(self, arr, out_mean, out_rms, mask=False,
-               kappa=3, box=None, interp=1, do_adapt=False,
+               kappa=3, box=None, rms_interp=1, do_adapt=False,
                bright_pt_coords=None, rms_box2=None, logname='', ncores=None, cache=None, mean_interp=None):
         """Calculate mean&rms maps and store them into provided arrays
 
@@ -671,7 +671,7 @@ class Op_rmsimage(Op):
         mask: mask
         kappa: clipping value for rms/mean calculations
         box: tuple of (box_size, box_step) for calculating map
-        interp: order of interpolating spline used to interpolate
+        rms_interp: order of interpolating spline used to interpolate
                 the calculated rms map (and the mean map, unless
                 mean_interp is given)
         do_adapt: use adaptive binning
@@ -686,10 +686,10 @@ class Op_rmsimage(Op):
                 with the same arr and mask
         mean_interp: order of interpolating spline used to interpolate
                 the calculated mean map. If None (default), the value of
-                interp is used
+                rms_interp is used
         """
         if mean_interp is None:
-            mean_interp = interp
+            mean_interp = rms_interp
         axes, mean_map1, rms_map1 = self.rms_mean_map(arr, mask, kappa, box, ncores, cache=cache)
         ax = [self.remap_axis(ashp, axv) for (ashp, axv) in zip(arr.shape, axes)][-1::-1]
         if do_adapt:
@@ -704,7 +704,7 @@ class Op_rmsimage(Op):
                 np.interp(a1, a2, np.arange(len(a2)))
                 for a1, a2 in zip(axes, axes2)
             ][::-1]
-            mapcoord_threaded(rms_map2,  ax2, order=interp, output=out_rms2, ncores=ncores)
+            mapcoord_threaded(rms_map2,  ax2, order=rms_interp, output=out_rms2, ncores=ncores)
             mapcoord_threaded(mean_map2, ax2, order=mean_interp, output=out_mean2, ncores=ncores)
 
             # For each bright source, find nearest points and weight them towards
@@ -749,7 +749,7 @@ class Op_rmsimage(Op):
 
         # Interpolate to image coords
         mylog = mylogger.logging.getLogger(logname+"Rmsimage")
-        mapcoord_threaded(rms_map,  ax, order=interp, output=out_rms, ncores=ncores)
+        mapcoord_threaded(rms_map,  ax, order=rms_interp, output=out_rms, ncores=ncores)
         mapcoord_threaded(mean_map, ax, order=mean_interp, output=out_mean, ncores=ncores)
 
         # Apply mask to mean_map and rms_map by setting masked values to NaN
