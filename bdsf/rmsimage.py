@@ -704,7 +704,7 @@ class Op_rmsimage(Op):
                 np.interp(a1, a2, np.arange(len(a2)))
                 for a1, a2 in zip(axes, axes2)
             ][::-1]
-            mapcoord_threaded(rms_map2,  ax2, order=interp, output=out_rms2, ncores=ncores)
+            mapcoord_threaded(rms_map2,  ax2, order=rms_interp, output=out_rms2, ncores=ncores)
             mapcoord_threaded(mean_map2, ax2, order=mean_interp, output=out_mean2, ncores=ncores)
             del rms_map2, mean_map2
 
