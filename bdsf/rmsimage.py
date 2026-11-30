@@ -516,7 +516,7 @@ class Op_rmsimage(Op):
         rms_expect = img.clipped_rms/sqrt(2)/img.rms_box[0]*fw_pix
         mylog.debug('%s %10.6f %s' % ('Standard deviation of rms image = ', stdsub*1000.0, 'mJy'))
         mylog.debug('%s %10.6f %s' % ('Expected standard deviation = ', rms_expect*1000.0, 'mJy'))
-        if stdsub > 1.1*rms_expect:
+        if stdsub > 1.17*rms_expect: # arbitrary
             img.use_rms_map = True
             mylogger.userinfo(mylog, 'Variation in rms image significant')
         else:
@@ -545,7 +545,7 @@ class Op_rmsimage(Op):
 
         # For mean map, use a higher threshold than for the rms map, as radio images
         # should rarely, if ever, have significant variations in the mean
-        if stdsub > 5.0*rms_expect:
+        if stdsub > 5.3*rms_expect: # arbitrary
             img.mean_map_type = 'map'
             mylogger.userinfo(mylog, 'Variation in mean image significant')
         else:
