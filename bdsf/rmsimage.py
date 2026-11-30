@@ -624,7 +624,8 @@ class Op_rmsimage(Op):
                     # User has specified box size, use order=1 to prevent negatives
                     if spline_rank > 1:
                         mylog.warning('Negative values found in rms map interpolated with spline_rank = %i' % spline_rank)
-                        mylog.warning('Using spline_rank = 1 (bilinear interpolation) instead')
+                        mylog.warning('Using spline_rank = 1 (bilinear interpolation) for the rms map instead; '
+                                      'the mean map keeps spline_rank = %i' % mean_interp)
                         spline_rank = 1
                         if do_adapt:
                             map_opts = (kappa, img.rms_box_bright, spline_rank)
