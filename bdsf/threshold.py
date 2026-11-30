@@ -70,13 +70,18 @@ class Op_threshold(Op):
 
         # https://iopscience.iop.org/article/10.1086/338316
         if img.thresh=='fdr':
+            alpha = opts.fdr_alpha
+            if not 0.0 < alpha < 1.0:
+                raise RuntimeError(
+                    f"fdr_alpha must satisfy 0 < fdr_alpha < 1; got {alpha!r}"
+                )
             cdelt = img.wcs_obj.acdelt[:2]
             bm = (img.beam[0], img.beam[1])
             area_pix = round(pi/(4.0*log(2.0)) * (N.prod(bm) / abs(N.prod(cdelt))))
             s0 = 0
             for i in range(area_pix):
                 s0 +=  1.0/(i+1)
-            slope = opts.fdr_alpha/s0
+            slope = alpha/s0
             # Compute and sort p-values only for unmasked data
             v = N.sort(0.5*erfc(((data_valid - mean_valid) / rms_valid) / sq2), axis=None)
             pcrit = None
@@ -123,13 +128,20 @@ class Op_threshold(Op):
         smin_L = img.clipped_rms*cutoff*((1.4e9/freq)**spin)
         scflux = sc.s
         scnum = sc.n
+
+        if smin_L < scflux[0] or smin_L > scflux[-1]:
+            self.logger.warning("Detection threshold lies outside the calibrated source-count range.")
+            self.logger.warning("Source count estimate in threshold method selection is extrapolated.")
+
         index = 0
-        for i,s in enumerate(scflux):
+        for i, s in enumerate(scflux):
             if s > smin_L:
-                index = i
-                self.logger.warning("Detection threshold lies outside the calibrated source-count range.")
-                self.logger.warning("Source count estimate in threshold method selection is extrapolated.")
+                index = min(i, len(scflux) - 2) # https://github.com/lofar-astron/PyBDSF/pull/453#discussion_r4678221607
                 break
+        else:
+            # smin_L is above the calibrated range:
+            # use the last two source-count points to determine the extrapolated slope.
+            index = -2
         n1 = scnum[index]; n2 = scnum[-1]
         s1 = scflux[index]; s2 = scflux[-1]
         alpha = 1.0-log(n1/n2)/log(s1/s2)
