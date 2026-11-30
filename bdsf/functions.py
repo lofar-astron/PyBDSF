@@ -358,18 +358,6 @@ def angsep(ra1, dec1, ra2, dec2):
     return angle
 
 
-def std(y):
-    """ Returns unbiased standard deviation. """
-    from math import sqrt
-    import numpy as N
-
-    l=len(y)
-    s=N.std(y)
-    if l == 1:
-        return s
-    else:
-        return s*sqrt(float(l)/(l-1))
-
 def imageshift(image, shift):
     """
     Shift a 2D image using Fourier phase shifts.
@@ -1208,7 +1196,7 @@ def make_fits_image(imagedata, wcsobj, beam, freq, equinox, telescope, xmin=0, y
     # Add frequency info
     header['RESTFRQ'] = freq
     header['CRVAL4'] = freq
-    header['CDELT4'] = 3e8
+    # header['CDELT4'] = 3e8
     header['CRPIX4'] = 1.0
     header['CUNIT4'] = 'HZ'
     header['CTYPE4'] = 'FREQ'
