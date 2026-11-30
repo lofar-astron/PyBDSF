@@ -491,7 +491,6 @@ class Op_wavelet_atrous(Op):
         wimg.shape = img.shape
         wimg.frequency = img.frequency
         wimg.equinox = img.equinox
-        # wimg.use_io = img.use_io
         wimg.use_io = 'fits'
 
     def subtract_wvgaus(self, opts, residim, gaussians, islands):
