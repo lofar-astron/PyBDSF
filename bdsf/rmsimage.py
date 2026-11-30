@@ -386,10 +386,11 @@ class Op_rmsimage(Op):
                         else:
                             mylog.info('Background statistics: noise assumed Gaussian and stationary within each '
                                        'rms_box, correlated only on the scale of the restoring beam (one independent '
-                                       'sample per beam area, N_eff = N_pix / A_beam, '
-                                       f'A_beam = {-kappa:.1f} pixels).')
-                            mylog.info('Clipping threshold: kappa = sqrt(2) * erfcinv(1 / (2 * N_eff)), with a '
-                                       'minimum of 3.0.')
+                                       f'sample per beam area, A_beam = {-kappa:.1f} pixels).')
+                            mylog.info('Clipping threshold: recomputed at every clipping iteration as '
+                                       'kappa = sqrt(2) * erfcinv(1 / (2 * N_eff)), with N_eff = N_pix / A_beam, '
+                                       'where N_pix is the number of pixels still unclipped in that iteration '
+                                       '(not the number of pixels in the rms_box), and with a minimum of 3.0.')
                         mylog.info('The clipped rms is not corrected for bias from correlated pixels; it may be less '
                                    'accurate if the noise correlation differs from the restoring beam (e.g. resampled, '
                                    'smoothed or mosaicked images, strong sidelobes) or if rms_box contains only a few beams.')
