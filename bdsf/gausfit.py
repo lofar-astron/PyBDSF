@@ -1272,7 +1272,7 @@ class Gaussian(object):
                 # diverges for dc -> 0.
                 dpa = abs((gaus_dc[2] - size[2] + 90.0) % 180.0 - 90.0)
                 dc_err = []
-                for dc, i in zip(gaus_dc[:2], (0, 1) if dpa <= 45.0 else (1, 0)):
+                for dc, i in zip(gaus_dc[:2], (1, 0) if gaus_dc[0] > 0.0 and dpa > 45.0 else (0, 1)):
                     cap = N.sqrt(2.0 * size[i] * errors[3+i])
                     dc_err.append(min(errors[3+i] * size[i] / dc, cap) if dc > 0.0 else cap)
                 dc_err.append(errors[5])
