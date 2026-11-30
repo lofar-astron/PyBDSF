@@ -478,6 +478,11 @@ class Op_polarisation(Op):
         if img.opts.pi_thresh_pix is not None:
             opts['thresh_pix'] = img.opts.pi_thresh_pix
         opts['thresh'] = 'hard'
+        # The PI image is Rician-biased (always positive), so a zero background
+        # mean, which check_meanmap() picks for images it deems confused, would
+        # lower the detection thresholds and pick up many spurious noise peaks
+        if opts['mean_map'] == 'default':
+            opts['mean_map'] = 'const'
         opts['polarisation_do'] = False
         opts['filename'] = ''
         opts['detection_image'] = ''
