@@ -567,6 +567,8 @@ class Op_rmsimage(Op):
         opts = img.opts
         kappa = map_opts[0]
         spline_rank = opts.spline_rank
+        # Only the rms map falls back to linear interpolation to avoid negative
+        # values; the mean map keeps the user's spline_rank
         mean_interp = spline_rank
         cache = {}
         while not rms_ok:
@@ -670,7 +672,8 @@ class Op_rmsimage(Op):
         kappa: clipping value for rms/mean calculations
         box: tuple of (box_size, box_step) for calculating map
         interp: order of interpolating spline used to interpolate
-                calculated map
+                the calculated rms map (and the mean map, unless
+                mean_interp is given)
         do_adapt: use adaptive binning
         bright_pt_coords: coordinates of bright sources, used with do_adapt
                 to weight the maps towards the small-scale values
@@ -681,6 +684,9 @@ class Op_rmsimage(Op):
         cache: optional dict passed to rms_mean_map() to reuse maps computed
                 for the same (box, kappa); must only be shared between calls
                 with the same arr and mask
+        mean_interp: order of interpolating spline used to interpolate
+                the calculated mean map. If None (default), the value of
+                interp is used
         """
         if mean_interp is None:
             mean_interp = interp
