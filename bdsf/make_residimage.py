@@ -132,7 +132,7 @@ class Op_make_residimage(Op):
             if not img.opts.residual_stats_do:
                 mylog.info("More residual statistics can be enabled with the 'residual_stats_do' option.")
         elif not (img.opts.resid_sigma_stats_do or img.waveletimage or img._pi or
-                  getattr(img, '_resid_sigma_hint_shown', False)):
+                  img._resid_sigma_hint_shown):
             # Show the hint only once per run, and only for the main image
             mylogger.userinfo(mylog, "To assess how well the fitting went, rerun using 'resid_sigma_stats_do=True'")
             img._resid_sigma_hint_shown = True
