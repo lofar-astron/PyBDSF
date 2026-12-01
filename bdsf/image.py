@@ -11,8 +11,6 @@ used by the interactive IPython shell made by pybdsf).
 This module also defines class Op, which is used as a base class for all PyBDSF
 operations.
 """
-from __future__ import print_function
-from __future__ import absolute_import
 
 import numpy as N
 from .opts import *
@@ -46,6 +44,7 @@ class Image(object):
         self.completed_Ops = []
         self.waveletimage = False
         self._pi = False
+        self._resid_sigma_hint_shown = False
         self.do_cache = False
         self.bbspatchnum = 0
         self.blankpix = 0
