@@ -258,7 +258,10 @@ class Op_rmsimage(Op):
                 if bright_candidates:
                     bright_indx = min(bright_candidates, key=lambda i: dists[i])
 
-                    # Allow a small displacement of the peak position
+                    # When changing the treshold from 500 to 10 sigma, peak position can move by a few pixels,
+                    # so we allow for a small arbitrary distance between the two positions.
+                    # TODO: In the future this value could be replaced by a parameter representing a fraction of the beam
+                    # size measured in pixels.
                     if dists[bright_indx] <= 2.5:
                         isl_area_lowthresh = (labels[s] == idx+1).sum()/img.pixel_beamarea()*2.0
 
