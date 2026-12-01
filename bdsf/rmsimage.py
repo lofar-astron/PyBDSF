@@ -378,6 +378,26 @@ class Op_rmsimage(Op):
                             img.mean_map_type = 'map'
 
                 elif (opts.rms_map is not False) or (opts.mean_map not in ['zero', 'const']):
+                    if ipol == 0:
+                        # Logged only here: this is the only branch that computes
+                        # per-box clipped statistics, and only once (not per polarisation)
+                        if kappa > 0:
+                            mylog.info('Background statistics: noise assumed Gaussian and stationary within each '
+                                       f'rms_box. Clipping threshold fixed at kappa_clip = {kappa}; correlation between '
+                                       'pixels is not taken into account.')
+                        else:
+                            mylog.info('Background statistics: noise assumed Gaussian and stationary within each '
+                                       'rms_box, correlated only on the scale of the restoring beam (one independent '
+                                       f'sample per beam area, A_beam = {-kappa:.1f} pixels).')
+                            mylog.info('Clipping threshold: recomputed at every clipping iteration as '
+                                       'kappa = sqrt(2) * erfcinv(1 / (2 * N_eff)), with N_eff = N_pix / A_beam, '
+                                       'where N_pix is the number of pixels still unclipped in that iteration '
+                                       '(not the number of pixels in the rms_box), and with a minimum of 3.0.')
+                        mylog.info('The clipped rms is corrected for the truncation of a Gaussian distribution at '
+                                   '+/- kappa * sigma. The effect of pixel correlation on the rms estimate is not '
+                                   'corrected, so it may be less accurate if the noise correlation differs from the '
+                                   'restoring beam (e.g. resampled, smoothed or mosaicked images, strong sidelobes) or '
+                                   'if rms_box contains only a few beams.')
                     if do_adapt and ipol == 0 and not img.waveletimage:
                         # Only report adaptive scaling once we know the
                         # rms/mean maps are actually computed with it
