@@ -391,9 +391,11 @@ class Op_rmsimage(Op):
                                        'kappa = sqrt(2) * erfcinv(1 / (2 * N_eff)), with N_eff = N_pix / A_beam, '
                                        'where N_pix is the number of pixels still unclipped in that iteration '
                                        '(not the number of pixels in the rms_box), and with a minimum of 3.0.')
-                        mylog.info('The clipped rms is not corrected for bias from correlated pixels; it may be less '
-                                   'accurate if the noise correlation differs from the restoring beam (e.g. resampled, '
-                                   'smoothed or mosaicked images, strong sidelobes) or if rms_box contains only a few beams.')
+                        mylog.info('The clipped rms is corrected for the truncation of a Gaussian distribution at '
+                                   '+/- kappa * sigma. The effect of pixel correlation on the rms estimate is not '
+                                   'corrected, so it may be less accurate if the noise correlation differs from the '
+                                   'restoring beam (e.g. resampled, smoothed or mosaicked images, strong sidelobes) or '
+                                   'if rms_box contains only a few beams.')
                     if do_adapt and ipol == 0 and not img.waveletimage:
                         # Only report adaptive scaling once we know the
                         # rms/mean maps are actually computed with it
