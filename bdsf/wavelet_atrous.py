@@ -6,6 +6,7 @@ import numpy as N
 from .image import *
 from . import mylogger
 import os
+from astropy.convolution import convolve_fft
 from math import log, floor, sqrt
 from .const import fwsig
 from copy import deepcopy as cp
@@ -104,14 +105,23 @@ class Op_wavelet_atrous(Op):
             im_old = img.resid_wavelets_arr
             total_flux = 0.0
             stop_wav = False
+            # Statistics collected for each wavelet scale.
             n_gaus_per_scale = {}
             flux_per_scale = {}
             rejections_per_scale = {}
-            pix_masked = N.where(N.isnan(resid))
-            n_masked = len(pix_masked[0])
-            if n_masked > 0:
-                mylog.info("%.1f%% of pixels are blanked (NaN). Wavelet images may be biased near blanked regions.",
-                              100.0 * n_masked / resid.size)
+
+            # Treat NaN and +/-inf as masked pixels.
+            pix_masked = N.where(~N.isfinite(resid))
+            n_masked = pix_masked[0].size
+            has_nonfinite = n_masked > 0
+
+            if has_nonfinite:
+                mylog.info(
+                    "%.1f%% of pixels are non-finite (NaN or infinity). "
+                    "Wavelet convolution will interpolate around these pixels; "
+                    "their original locations will remain masked.",
+                    100.0 * n_masked / resid.size
+                )
             jmin = 1
             if img.opts.ncores is None:
                 numcores = 1
@@ -129,8 +139,12 @@ class Op_wavelet_atrous(Op):
                 # Clear the largest not needed variables, since FFT needs a lot of RAM
                 w = None          # wavelet image from previous scale
                 wimg = None       # whole image from previous scale
-                im_new = self.atrous(im_old, filter[lpf]['vec'], lpf, j, numcores=numcores)
-                im_new[pix_masked] = N.nan  # since fftconvolve wont work with blanked pixels
+                im_new = self.atrous(
+                    im_old, filter[lpf]['vec'], lpf, j,
+                    numcores=numcores, has_nonfinite=has_nonfinite
+                )
+                if has_nonfinite:
+                    im_new[pix_masked] = N.nan  # Preserve the original invalid pixels.
                 if img.opts.atrous_sum:
                     w = im_new
                 else:
@@ -409,15 +423,39 @@ class Op_wavelet_atrous(Op):
                 mylog.info('%s %s' % ('Wrote ', img.imagename + '.model_wavelets_component.fits'))
             img.completed_Ops.append('wavelet_atrous')
 
-    def atrous(self, image, filtvec, lpf, j, numcores=1):
+    def atrous(self, image, filtvec, lpf, j, numcores=1,
+               has_nonfinite=True):
 
         ff = filtvec[:]
         for i in range(1, len(filtvec)):
             ii = 1 + (2 ** (j - 1)) * (i - 1)
             ff[ii:ii] = [0] * (2 ** (j - 1) - 1)
+
         kern = N.outer(ff, ff)
-        unmasked = N.nan_to_num(image)
-        im_new = scipy.signal.fftconvolve(unmasked, kern, mode='same')
+
+        # Fast path: no NaNs or infinities in the original image.
+        if not has_nonfinite:
+            return scipy.signal.fftconvolve(image, kern, mode='same')
+
+        # Slow path: use Astropy when invalid pixels are present.
+        # Convert both NaNs and +/-inf to NaN.
+        data = N.asarray(image, dtype=float)
+        data = N.where(N.isfinite(data), data, N.nan)
+
+        # Handle images containing no valid pixels.
+        if not N.isfinite(data).any():
+            return data
+
+        im_new = convolve_fft(
+            data,
+            kern,
+            nan_treatment='interpolate',
+            preserve_nan=True,
+            boundary='fill',
+            fill_value=0.0,
+            normalize_kernel=False,
+            allow_huge=True
+        )
 
         return im_new
 
