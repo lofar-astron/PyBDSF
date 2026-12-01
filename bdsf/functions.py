@@ -593,7 +593,7 @@ def get_errors(img, p, stdav, bm_pix=None, fixed_to_beam=False):
                     e_pa = 2.0 / (d2 * dumrr3 * pow(dumrr1, 0.25) * pow(dumrr2, 1.25)) * 180.0 / pi
 
                 # The following error is calculated using Eq. 36 of Condon+ (1998)
-                e_tot = pp[6] * sqrt(e_peak * e_peak / (pp[0] * pp[0]) + (0.25 / dumr / dumr) *
+                e_tot = abs(pp[6]) * sqrt(e_peak * e_peak / (pp[0] * pp[0]) + (0.25 / dumr / dumr) *
                         (e_maj * e_maj / (size[0] * size[0]) + e_min * e_min / (size[1] * size[1])))
             except Exception as exc:
                 if img.opts.verbose_fitting:
