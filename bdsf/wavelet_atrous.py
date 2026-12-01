@@ -105,23 +105,23 @@ class Op_wavelet_atrous(Op):
             im_old = img.resid_wavelets_arr
             total_flux = 0.0
             stop_wav = False
-           # Statistics collected for each wavelet scale.
-           n_gaus_per_scale = {}
-           flux_per_scale = {}
-           rejections_per_scale = {}
+            # Statistics collected for each wavelet scale.
+            n_gaus_per_scale = {}
+            flux_per_scale = {}
+            rejections_per_scale = {}
 
-           # Treat NaN and +/-inf as masked pixels.
-           pix_masked = N.where(~N.isfinite(resid))
-           n_masked = pix_masked[0].size
-           has_nonfinite = n_masked > 0
+            # Treat NaN and +/-inf as masked pixels.
+            pix_masked = N.where(~N.isfinite(resid))
+            n_masked = pix_masked[0].size
+            has_nonfinite = n_masked > 0
 
-           if has_nonfinite:
-               mylog.info(
-                   "%.1f%% of pixels are non-finite (NaN or infinity). "
-                   "Wavelet convolution will interpolate around these pixels; "
-                   "their original locations will remain masked.",
-                   100.0 * n_masked / resid.size
-               )
+            if has_nonfinite:
+                mylog.info(
+                    "%.1f%% of pixels are non-finite (NaN or infinity). "
+                    "Wavelet convolution will interpolate around these pixels; "
+                    "their original locations will remain masked.",
+                    100.0 * n_masked / resid.size
+                )
             jmin = 1
             if img.opts.ncores is None:
                 numcores = 1
