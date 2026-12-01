@@ -22,23 +22,12 @@ from .gaul2srl import Op_gaul2srl
 from .make_residimage import Op_make_residimage
 from .interface import raw_input_no_history
 from . import statusbar
-try:
-    import pyfftw.interfaces
-    pyfftw.interfaces.cache.enable()
-    N.fft.fftn = pyfftw.interfaces.numpy_fft.fftn
-    N.fft.ifftn = pyfftw.interfaces.numpy_fft.ifftn
-    scipy.signal.signaltools.fftn = pyfftw.interfaces.scipy_fftpack.fftn
-    scipy.signal.signaltools.ifftn = pyfftw.interfaces.scipy_fftpack.ifftn
-    has_pyfftw = True
-except ImportError:
-    has_pyfftw = False
 
 
 class Op_wavelet_atrous(Op):
     """Compute a-trous wavelet transform of the gaussian residual image."""
 
     def __call__(self, img):
-
         mylog = mylogger.logging.getLogger("PyBDSF." + img.log + "Wavelet")
 
         if img.opts.atrous_do:
@@ -54,6 +43,9 @@ class Op_wavelet_atrous(Op):
                 os.makedirs(bdir + '/residual/', exist_ok=True)
                 os.makedirs(bdir + '/model/', exist_ok=True)
             dobdsm = img.opts.atrous_bdsm_do
+            if not dobdsm and not img.opts.output_all:
+                mylog.warning("atrous_bdsm_do=False and output_all=False: wavelet decomposition "
+                              "neither fits sources nor saves any image, so it has no effect on the results.")
             filter = {'tr': {'size': 3, 'vec': [1. / 4, 1. / 2, 1. / 4], 'name': 'Triangle'},
                       'b3': {'size': 5, 'vec': [1. / 16, 1. / 4, 3. / 8, 1. / 4, 1. / 16], 'name': 'B3 spline'}}
 
@@ -65,21 +57,31 @@ class Op_wavelet_atrous(Op):
             # Calculate residual image that results from normal (non-wavelet) Gaussian fitting
             Op_make_residimage()(img)
             resid = img.resid_gaus_arr
+            if img.opts.resid_sigma_stats_do:
+                rms_before = getattr(img, '_resid_gaus_rms_sigma', None)
+                if rms_before is None:
+                    rms_before = func.residual_rms_in_sigma(resid, img.mean_arr, img.rms_arr)
             img.model_gaus_arr = None  # To save RAM. Not used in this module; recreated at the end by Op_make_residimage
 
             lpf = img.opts.atrous_lpf
             if lpf not in ['b3', 'tr']:
+                mylog.warning("Invalid atrous_lpf=%s. Expected 'b3' or 'tr'. Using 'b3' instead.", lpf)
                 lpf = 'b3'
             jmax = img.opts.atrous_jmax
             l = len(filter[lpf]['vec'])             # 1st 3 is arbit and 2nd 3 is whats expected for a-trous
+            if jmax < 0 or jmax > 15:
+                mylog.warning(
+                    'Invalid atrous_jmax=%s. Expected 0 (automatic) or a value between 1 and 15. Determining the number of scales automatically.', jmax
+                )
             if jmax < 1 or jmax > 15:                   # determine jmax
                 # Check if largest island size is
                 # smaller than 1/3 of image size. If so, use it to determine jmax.
-                min_size = min(resid.shape)
                 max_isl_shape = (0, 0)
+                max_isl_npix = 0
                 for isl in img.islands:
                     if isl.image.shape[0] * isl.image.shape[1] > max_isl_shape[0] * max_isl_shape[1]:
                         max_isl_shape = isl.image.shape
+                        max_isl_npix = int((~isl.mask_active).sum())  # pixels actually in the island
                 if max_isl_shape != (0, 0) and min(max_isl_shape) < min(resid.shape) / 3.0:
                     min_size = min(max_isl_shape) * 4.0
                 else:
@@ -87,6 +89,10 @@ class Op_wavelet_atrous(Op):
                 jmax = floor(log(((min_size // 3) * 3.0 - l) / (l - 1) + 1) / log(2.0) + 1.0) + 1
                 if min_size * 0.55 <= (l + (l - 1) * (2 ** (jmax) - 1)):
                     jmax = jmax - 1
+                if min_size < min(resid.shape):
+                    mylog.info("Automatic j_max = %d is limited by the largest island (bounding box %d x %d pixels, "
+                            "%d pixels in the island), not by the image size. Larger scales are not decomposed.",
+                            jmax, max_isl_shape[0], max_isl_shape[1], max_isl_npix)
             img.wavelet_lpf = lpf
             img.wavelet_jmax = jmax
             mylog.info("Using " + filter[lpf]['name'] + ' filter with J_max = ' + str(jmax))
@@ -99,15 +105,36 @@ class Op_wavelet_atrous(Op):
             im_old = img.resid_wavelets_arr
             total_flux = 0.0
             stop_wav = False
-            # NaN and ±inf are both treated as masked
-            pix_masked = N.where(~N.isfinite(resid))
-            has_nonfinite = pix_masked[0].size > 0
+           # Statistics collected for each wavelet scale.
+           n_gaus_per_scale = {}
+           flux_per_scale = {}
+           rejections_per_scale = {}
+
+           # Treat NaN and +/-inf as masked pixels.
+           pix_masked = N.where(~N.isfinite(resid))
+           n_masked = pix_masked[0].size
+           has_nonfinite = n_masked > 0
+
+           if has_nonfinite:
+               mylog.info(
+                   "%.1f%% of pixels are non-finite (NaN or infinity). "
+                   "Wavelet convolution will interpolate around these pixels; "
+                   "their original locations will remain masked.",
+                   100.0 * n_masked / resid.size
+               )
             jmin = 1
             if img.opts.ncores is None:
                 numcores = 1
             else:
                 numcores = img.opts.ncores
+
+            cdelt = img.wcs_obj.acdelt[:2]
             for j in range(jmin, jmax + 1):  # extra +1 is so we can do bdsm on cJ as well
+                scale_rej = {
+                    'flags': {},
+                    'centre_n': 0,
+                    'island_n': 0,
+                }
                 mylogger.userinfo(mylog, "\nWavelet scale #" + str(j))
                 # Clear the largest not needed variables, since FFT needs a lot of RAM
                 w = None          # wavelet image from previous scale
@@ -123,7 +150,7 @@ class Op_wavelet_atrous(Op):
                 else:
                     w = im_old - im_new
                 im_old = im_new
-                suffix = 'w' + repr(j)
+                suffix = ('remaining' if img.opts.atrous_sum else 'w') + repr(j)
                 filename = img.imagename + '.atrous.' + suffix + '.fits'
                 if img.opts.output_all:
                     func.write_image_to_file('fits', filename, w, img, bdir)
@@ -137,6 +164,8 @@ class Op_wavelet_atrous(Op):
                     y1 = (l + (l - 1) * (2 ** (j - 1) - 1))
                     bs = max(5 * y1, box)  # changed from 10 to 5
                     if bs > min(n, m) / 2:
+                        mylog.info("Wavelet scale #%d: rms box (%d px) exceeds half of the image; "
+                                      "using constant rms and mean over the whole image.", j, bs)
                         wopts['rms_map'] = False
                         wopts['mean_map'] = 'const'
                         wopts['rms_box'] = None
@@ -149,18 +178,18 @@ class Op_wavelet_atrous(Op):
                                 wopts['rms_box_bright'] = (bs_bright, bs_bright//3)
                             else:
                                 wopts['adaptive_rms_box'] = False
+                                mylog.info("Wavelet scale #%d: adaptive_rms_box disabled "
+                                           "(bright-source box %d px is not < rms box %d px / 1.5).", j, bs_bright, bs)
                     if j <= 3:
                         wopts['ini_gausfit'] = 'default'
                     else:
                         wopts['ini_gausfit'] = 'nobeam'
-                    wid = (l + (l - 1) * (2 ** (j - 1) - 1))
                     b1, b2 = img.pixel_beam()[0:2]
                     b1 = b1 * fwsig
                     b2 = b2 * fwsig
-                    cdelt = img.wcs_obj.acdelt[:2]
 
                     wimg = Image(wopts)
-                    wimg.beam = (sqrt(wid * wid + b1 * b1) * cdelt[0] * 2.0, sqrt(wid * wid + b2 * b2) * cdelt[1] * 2.0, 0.0)
+                    wimg.beam = (sqrt(y1 * y1 + b1 * b1) * cdelt[0] * 2.0, sqrt(y1 * y1 + b2 * b2) * cdelt[1] * 2.0, 0.0)
                     wimg.orig_beam = img.beam
                     wimg.pixel_beam = img.pixel_beam
                     wimg.pixel_beamarea = img.pixel_beamarea
@@ -204,9 +233,20 @@ class Op_wavelet_atrous(Op):
                                         good_isl.append(wvisl)
                                     else:
                                         wvisl.valid = False
+                                        scale_rej['island_n'] += 1
                                 del valid_ids
 
+                                n_total_isl = len(wimg.islands)
                                 wimg.islands = good_isl
+                                n_rej_isl = n_total_isl - len(good_isl)
+                                if n_rej_isl > 0:
+                                    mylogger.userinfo(
+                                        mylog,
+                                        "Wavelet islands rejected",
+                                        "%d of %d wavelet islands do not overlap any original island. "
+                                        "These islands are excluded before Gaussian fitting because atrous_orig_isl=True, so their emission is not modelled."
+                                        % (n_rej_isl, n_total_isl)
+                                    )
                                 wimg.nisl = len(good_isl)
                                 mylogger.userinfo(mylog, "Number of islands found", '%i' % wimg.nisl)
 
@@ -218,14 +258,19 @@ class Op_wavelet_atrous(Op):
                             # If opts.atrous_orig_isl then exclude Gaussians outside of
                             # the original ch0 islands
                             nwvgaus = 0
+                            # Collect Gaussians rejected by fitting flags.
+                            # Each Gaussian is counted only once, by its exact flag value.
+                            for isl in wimg.islands:
+                                for g in getattr(isl, 'fgaul', []):
+                                    flag = int(g.flag)
+                                    scale_rej['flags'][flag] = (
+                                        scale_rej['flags'].get(flag, 0) + 1
+                                    )
                             if img.opts.atrous_orig_isl:
                                 gaul = wimg.gaussians
                                 tot_flux = 0.0
 
-                                if img.ngaus == 0:
-                                    gaus_id = -1
-                                else:
-                                    gaus_id = img.gaussians[-1].gaus_num
+                                gaus_id = max((g.gaus_num for g in img.gaussians), default=-1)
                                 for g in gaul:
                                     if not hasattr(g, 'valid'):
                                         g.valid = False
@@ -245,6 +290,8 @@ class Op_wavelet_atrous(Op):
                                                 gcp.gaus_num = gaus_id
                                                 gcp.wisland_id = g.island_id
                                                 gcp.jlevel = j
+                                                gcp.wave_rms = g.rms
+                                                gcp.wave_mean = g.mean
                                                 g.valid = True
                                                 isl.gaul.append(gcp)
                                                 isl.ngaus += 1
@@ -258,11 +305,30 @@ class Op_wavelet_atrous(Op):
                                         else:
                                             g.valid = False
                                             g.jlevel = 0
+
+                                # Report wavelet Gaussians rejected by the centre filter
+                                n_rej_gaus = 0
+                                rej_flux = 0.0
+                                for g in gaul:
+                                    if not g.valid:
+                                        n_rej_gaus += 1
+                                        rej_flux += g.total_flux
+                                scale_rej['centre_n'] = n_rej_gaus
+                                if n_rej_gaus > 0:
+                                    rej_msg = ("Scale #%d: %d wavelet Gaussian(s) with total flux %.3g Jy rejected "
+                                               "because their centres lie outside the original islands "
+                                               "(atrous_orig_isl=True). This emission is not modelled.")
+                                    if abs(rej_flux) > 0.1 * abs(tot_flux):
+                                        mylog.warning(rej_msg, j, n_rej_gaus, rej_flux)
+                                    else:
+                                        mylog.info(rej_msg, j, n_rej_gaus, rej_flux)
+
                                 vg = []
                                 for g in wimg.gaussians:
                                     if g.valid:
                                         vg.append(g)
                                 wimg.gaussians = vg
+                                wimg.ngaus = len(vg)
                                 mylogger.userinfo(mylog, "Number of valid wavelet Gaussians", str(nwvgaus))
                             else:
                                 # Keep all Gaussians and merge islands that overlap
@@ -271,7 +337,9 @@ class Op_wavelet_atrous(Op):
                                 # Now renumber the islands and adjust the rank image before going to next wavelet image
                                 renumber_islands(img)
 
+                    rejections_per_scale[j] = scale_rej
                     total_flux += tot_flux
+                    flux_per_scale[j] = tot_flux
                     if img.opts.interactive and has_pl:
                         dc = '\033[34;1m'
                         nc = '\033[0m'
@@ -291,13 +359,22 @@ class Op_wavelet_atrous(Op):
                                 stop_wav = True
                                 break
                             answ = raw_input_no_history(prompt)
+                    n_gaus_per_scale[j] = len(wimg.gaussians)
                     if len(wimg.gaussians) > 0:
                         img.resid_wavelets_arr = self.subtract_wvgaus(img.opts, img.resid_wavelets_arr, wimg.gaussians, wimg.islands)
                         if img.opts.atrous_sum:
                             im_old = self.subtract_wvgaus(img.opts, im_old, wimg.gaussians, wimg.islands)
                     if stop_wav:
                         break
+            if img.opts.resid_sigma_stats_do:
+                rms_after = func.residual_rms_in_sigma(img.resid_wavelets_arr, img.mean_arr, img.rms_arr)
+                mylogger.userinfo(mylog, "Residual RMS before / after wavelet fitting", "%.3f / %.3f σ" % (rms_before, rms_after))
+                if N.isfinite(rms_before) and rms_before > 0 and N.isfinite(rms_after):
+                    change = 100.0 * (rms_after / rms_before - 1.0)
+                    mylogger.userinfo(mylog, "Residual RMS change after wavelet fitting  ", "%+.2f%%" % change)
 
+            if dobdsm:
+                report_wavelet_rejections(rejections_per_scale, mylog)
             pyrank = N.zeros(img.pyrank.shape, dtype=N.int32)
             for i, isl in enumerate(img.islands):
                 isl.island_id = i
@@ -311,53 +388,76 @@ class Op_wavelet_atrous(Op):
 
             img.total_flux_gaus += total_flux
             mylogger.userinfo(mylog, "Total flux density in model on all scales", '%.3f Jy' % img.total_flux_gaus)
+            if dobdsm:
+                n_wav = sum(n_gaus_per_scale.values())
+                n_done = img.wavelet_jmax  # scales actually processed (smaller if stopped interactively)
+                if n_wav == 0:
+                    mylog.warning("Wavelet decomposition (%d scale(s)) added no Gaussians to the model, so atrous_do "
+                                  "has no effect on the result. Either no significant structures were found in "
+                                  "the wavelet images, or all wavelet Gaussians were rejected.", n_done)
+                else:
+                    scales = ', '.join('#%d: %d (%.3g Jy)' % (jj, n_gaus_per_scale[jj], flux_per_scale.get(jj, 0.0))
+                                       for jj in sorted(n_gaus_per_scale))
+                    mylogger.userinfo(mylog, "Gaussians added by wavelet fitting",
+                                      '%d (%.3g Jy); per scale -> %s' % (n_wav, total_flux, scales))
+
             if img.opts.output_all:
+                # Save the final low-pass (cJ) image.
                 func.write_image_to_file('fits', img.imagename + '.atrous.cJ.fits',
-                                         im_new, img, bdir)
+                                        im_new, img, bdir)
                 mylog.info('%s %s' % ('Wrote ', img.imagename + '.atrous.cJ.fits'))
+
+                # Save the final residual after both standard and wavelet Gaussian fitting.
                 func.write_image_to_file('fits', img.imagename + '.resid_wavelets.fits',
-                                         (img.ch0_arr - img.resid_gaus_arr + img.resid_wavelets_arr), img, bdir + '/residual/')
+                                        img.resid_wavelets_arr, img, bdir + '/residual/')
                 mylog.info('%s %s' % ('Wrote ', img.imagename + '.resid_wavelets.fits'))
+
+                # Save the complete model: standard Gaussian model + wavelet Gaussian model.
                 func.write_image_to_file('fits', img.imagename + '.model_wavelets.fits',
-                                         (img.resid_gaus_arr - img.resid_wavelets_arr), img, bdir + '/model/')
+                                        (img.ch0_arr - img.resid_wavelets_arr), img, bdir + '/model/')
                 mylog.info('%s %s' % ('Wrote ', img.imagename + '.model_wavelets.fits'))
+
+                # Save the additional model contributed by wavelet Gaussian fitting only.
+                func.write_image_to_file('fits', img.imagename + '.model_wavelets_component.fits',
+                                        (img.resid_gaus_arr - img.resid_wavelets_arr), img, bdir + '/model/')
+                mylog.info('%s %s' % ('Wrote ', img.imagename + '.model_wavelets_component.fits'))
             img.completed_Ops.append('wavelet_atrous')
 
-
     def atrous(self, image, filtvec, lpf, j, numcores=1,
-           has_nonfinite=True):
+               has_nonfinite=True):
 
         ff = filtvec[:]
         for i in range(1, len(filtvec)):
             ii = 1 + (2 ** (j - 1)) * (i - 1)
             ff[ii:ii] = [0] * (2 ** (j - 1) - 1)
+
         kern = N.outer(ff, ff)
 
-        # Fast path: no NaNs or infinities in the original image
+        # Fast path: no NaNs or infinities in the original image.
         if not has_nonfinite:
-            im_new = scipy.signal.fftconvolve(image, kern, mode='same')
-            if im_new.shape != image.shape:
-                im_new = im_new[0:image.shape[0], 0:image.shape[1]]
-            return im_new
+            return scipy.signal.fftconvolve(image, kern, mode='same')
 
-        # Slow path: use Astropy when invalid pixels are present
+        # Slow path: use Astropy when invalid pixels are present.
+        # Convert both NaNs and +/-inf to NaN.
         data = N.asarray(image, dtype=float)
         data = N.where(N.isfinite(data), data, N.nan)
 
+        # Handle images containing no valid pixels.
         if not N.isfinite(data).any():
             return data
 
         im_new = convolve_fft(
-            data, kern,
+            data,
+            kern,
             nan_treatment='interpolate',
             preserve_nan=True,
-            boundary='fill', fill_value=0.0,
+            boundary='fill',
+            fill_value=0.0,
             normalize_kernel=False,
             allow_huge=True
         )
 
         return im_new
-
 
     def setpara_bdsm(self, img):
         chain = [Op_preprocess, Op_rmsimage(), Op_threshold(), Op_islands(),
@@ -424,7 +524,6 @@ class Op_wavelet_atrous(Op):
         wimg.pix2coord = img.pix2coord
         wimg.masked = img.masked
         wimg.mask_arr = img.mask_arr
-        wimg.use_io = img.use_io
         wimg.do_cache = img.do_cache
         wimg.tempdir = img.tempdir
         wimg.shape = img.shape
@@ -433,10 +532,8 @@ class Op_wavelet_atrous(Op):
         wimg.use_io = 'fits'
 
     def subtract_wvgaus(self, opts, residim, gaussians, islands):
-        from . import functions as func
-        from .make_residimage import Op_make_residimage as opp
 
-        dummy = opp()
+        dummy = Op_make_residimage()
         shape = residim.shape
         thresh = opts.fittedimage_clip
 
@@ -447,7 +544,7 @@ class Op_wavelet_atrous(Op):
                     isl = islands[g.wisland_id]
                 else:
                     isl = islands[g.island_id]
-                b = opp.find_bbox(dummy, thresh * isl.rms, g)
+                b = Op_make_residimage.find_bbox(dummy, thresh * isl.rms, g)
                 bbox = N.s_[max(0, int(C1 - b)):min(shape[0], int(C1 + b + 1)),
                             max(0, int(C2 - b)):min(shape[1], int(C2 + b + 1))]
                 x_ax, y_ax = N.mgrid[bbox]
@@ -456,6 +553,67 @@ class Op_wavelet_atrous(Op):
 
         return residim
 
+
+def report_wavelet_rejections(rejections_per_scale, mylog):
+    """Report wavelet Gaussians and islands rejected at each scale."""
+
+    lines = []
+    totals = {
+        'fit_n': 0,
+        'centre_n': 0,
+        'island_n': 0,
+    }
+    for j, r in sorted(rejections_per_scale.items()):
+        parts = []
+
+        # Gaussians rejected by fitting flags
+        flag_counts = r['flags']
+        n_fit = sum(flag_counts.values())
+        invalid_count = flag_counts.get(-1, 0)
+        normal_flags = ', '.join(
+            '%d:%d' % (flag, count)
+            for flag, count in sorted(flag_counts.items())
+            if flag != -1
+        )
+
+        flag_parts = []
+        if invalid_count:
+            flag_parts.append('invalid: %d' % invalid_count)
+
+        if normal_flags:
+            flag_parts.append('flags: %s' % normal_flags)
+
+        parts.append('fit flags: %d G [%s]' % (n_fit, '; '.join(flag_parts)))
+
+        # Gaussians rejected by atrous_orig_isl centre filter
+        if r['centre_n']:
+            parts.append('orig_isl: %d G' % r['centre_n'])
+
+        # Islands rejected before Gaussian fitting
+        if r['island_n']:
+            parts.append('rejected islands: %d' % r['island_n'])
+
+        if parts:
+            lines.append('  Scale #%d: %s' % (j, '; '.join(parts)))
+
+        totals['fit_n'] += n_fit
+        totals['centre_n'] += r['centre_n']
+        totals['island_n'] += r['island_n']
+
+    # Do not print an empty summary
+    if not lines:
+        return
+
+    lines.append(
+        '  Total: fit flags: %d G; orig_isl: %d G; rejected islands: %d'
+        % (
+            totals['fit_n'],
+            totals['centre_n'],
+            totals['island_n']
+        )
+    )
+
+    mylogger.userinfo(mylog, 'Wavelet rejection summary', '\n' + '\n'.join(lines))
 
 def rebase_bbox(box, minv):
     # return a new bounding box tuple where minv is subtracted from
@@ -534,20 +692,18 @@ def copy_gaussians(img, isl1, isl2):
 
     img.gaussians is also updated
     """
-    if img.ngaus == 0:
-        gaus_id = -1
-    else:
-        gaus_id = img.gaussians[-1].gaus_num
+    gaus_id = max((g.gaus_num for g in img.gaussians), default=-1)
     for g in isl2.gaul:
         gaus_id += 1
         gcp = Gaussian(img, g.parameters[:], isl1.island_id, gaus_id)
         gcp.gaus_num = gaus_id
         gcp.jlevel = g.jlevel
         if g.jlevel > 0:
-            # Preserve the wavelet rms and mean values if the isl2 Gaussian was fit to
-            # a wavelet image
-            gcp.wave_rms = g.rms
-            gcp.wave_mean = g.mean
+            # Preserve the original wavelet rms and mean values.
+            # A Gaussian may have already been copied to the original image,
+            # where g.rms and g.mean refer to the original image statistics.
+            gcp.wave_rms = getattr(g, 'wave_rms', g.rms)
+            gcp.wave_mean = getattr(g, 'wave_mean', g.mean)
         else:
             gcp.wave_rms = 0.0
             gcp.wave_mean = 0.0
@@ -574,6 +730,7 @@ def renumber_islands(img):
     img.pyrank = pyrank
     gaussian_list = [g for isl in img.islands for g in isl.gaul]
     img.gaussians = gaussian_list
+    img.ngaus = len(gaussian_list)
 
 
 def check_islands_for_overlap(img, wimg):
@@ -656,6 +813,7 @@ def check_islands_for_overlap(img, wimg):
                     
                     # Regenerate the global gaussian list to keep gaus_num and island_id properly synchronized
                     img.gaussians = [g for isl in img.islands for g in isl.gaul]
+                    img.ngaus = len(img.gaussians)
                     
                 # Recalculate the overlap images, since the islands have changed
                 # Removed global array recalculation block
