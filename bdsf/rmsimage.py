@@ -708,7 +708,6 @@ class Op_rmsimage(Op):
             ][::-1]
             mapcoord_threaded(rms_map2,  ax2, order=rms_interp, output=out_rms2, ncores=ncores)
             mapcoord_threaded(mean_map2, ax2, order=mean_interp, output=out_mean2, ncores=ncores)
-            del rms_map2, mean_map2
 
             # For each bright source, find nearest points and weight them towards
             # the small scale maps.
@@ -744,7 +743,6 @@ class Op_rmsimage(Op):
             blend = weights_map > 0
             rms_map = np.where(blend, rms_map1 * weights_map + out_rms2 * (1.0 - weights_map), out_rms2)
             mean_map = np.where(blend, mean_map1 * weights_map + out_mean2 * (1.0 - weights_map), out_mean2)
-            del rms_map1, mean_map1
         else:
             rms_map = rms_map1
             mean_map = mean_map1
