@@ -960,7 +960,6 @@ class Op_rmsimage(Op):
 
         return axes, mean_map, rms_map
 
-
     def process_mean_rms_boxes(self, arr, mask, ind_list, kappa, ncores=None):
         """Finds mean and rms for all regions of an input arr
 
@@ -973,6 +972,7 @@ class Op_rmsimage(Op):
         cm, cr: arrays with the clipped mean and rms of each region
         """
         nbox = len(ind_list)
+
         # parallel_map() hands the chunks out in batches to whichever process
         # is free. Fewer chunks (1, 4 or 16 per process instead of 100), or no
         # chunks at all, were not faster in benchmarks
@@ -986,59 +986,57 @@ class Op_rmsimage(Op):
                 cm_cr[i] = self.for_masked_mp(mask, arr, ind, kappa)
             return cm_cr
 
-        cm_cr = np.concatenate(mp.parallel_map(process_chunk, range(nchunks),
-                                               numcores=ncores))
+        cm_cr = np.concatenate(mp.parallel_map(
+            process_chunk, range(nchunks), numcores=ncores
+        ))
         return cm_cr[:, 0], cm_cr[:, 1]
 
-
     def fill_masked_regions(self, themap, map_name='map'):
-        """Fill masked regions using local median, with global median fallback."""
-        # Compute global median as a fallback for finite values.
-        # If the entire map is invalid, fall back to 1.0 everywhere.
-        valid_mask = np.isfinite(themap)
+        """Fill invalid regions using local medians from the original map."""
 
-        if np.any(valid_mask):
-            global_fallback = np.nanmedian(themap[valid_mask])
-        else:
+        # Keep the original data unchanged during filling
+        source_map = np.asarray(themap, dtype=float)
+        filled_map = source_map.copy()
+
+        valid_mask = np.isfinite(source_map)
+
+        # If the entire map is invalid, use 1.0 everywhere
+        if not np.any(valid_mask):
             mylog = mylogger.logging.getLogger("PyBDSF.RmsMean")
             mylog.warning(
                 "No finite estimates in %s map (shape %d x %d); "
                 "using 1.0 everywhere.",
-                map_name, *themap.shape
+                map_name, *source_map.shape
             )
-            return np.full_like(themap, 1.0)
+            return np.full_like(source_map, 1.0)
 
-        # Find coordinates of missing or invalid data
-        masked_boxes = np.where(~np.isfinite(themap))
-        max_delx, max_dely = themap.shape[0], themap.shape[1]
+        global_fallback = np.median(source_map[valid_mask])
 
-        for i in range(np.size(masked_boxes, 1)):
-            num_unmasked = 0
-            x, y = masked_boxes[0][i], masked_boxes[1][i]
-            delx = dely = 1
+        # Determine missing cells before filling starts
+        masked_boxes = np.argwhere(~valid_mask)
+        max_radius = max(source_map.shape)
+        nx, ny = source_map.shape
 
-            # Search local neighborhood by expanding radius, bounded by image dimensions
-            while num_unmasked == 0 and (delx <= max_delx or dely <= max_dely):
-                x1 = max(0, x - delx)
-                x2 = min(themap.shape[0], x + 1 + delx)
-                y1 = max(0, y - dely)
-                y2 = min(themap.shape[1], y + 1 + dely)
+        for x, y in masked_boxes:
+            # Expand the neighborhood until original valid data are found
+            for radius in range(1, max_radius + 1):
+                x1 = max(0, x - radius)
+                x2 = min(nx, x + radius + 1)
+                y1 = max(0, y - radius)
+                y2 = min(ny, y + radius + 1)
 
-                cutout = themap[x1:x2, y1:y2].ravel()
-                # Extract valid finite values
+                # Always read from the original map, not the filled map
+                cutout = source_map[x1:x2, y1:y2]
                 goodcutout = cutout[np.isfinite(cutout)]
-                num_unmasked = len(goodcutout)
 
-                if num_unmasked > 0:
-                    # Use local median from the unmasked neighborhood
-                    themap[x, y] = np.nanmedian(goodcutout)
+                if goodcutout.size > 0:
+                    filled_map[x, y] = np.median(goodcutout)
+                    break
+            else:
+                # Fallback if no valid data were found
+                filled_map[x, y] = global_fallback
 
-                delx += 1
-                dely += 1
-
-        # Replace any remaining non-finite values with global RMS median
-        return np.nan_to_num(themap, nan=global_fallback, posinf=global_fallback, neginf=global_fallback)
-
+        return filled_map
 
     def for_masked_mp(self, mask, arr, ind, kappa):
 
