@@ -1,5 +1,6 @@
 import numpy as N
 
+
 def residual_sumsq_in_sigma(resid, mean, rms):
     """Return (sum of z, sum of z**2, number of valid pixels)."""
 
@@ -31,6 +32,56 @@ def residual_rms_in_sigma(resid, mean, rms):
     if n == 0:
         return N.nan
     return N.sqrt(ss / n)
+
+def adaptive_stat(data, statistic, threshold, threshold_type='percent'):
+    """
+    Calculates a specific statistic (mean, median, or std) taking into account the number of NaNs.
+    If the number of NaNs is below the threshold, NaNs are ignored. Otherwise the result will be NaN.
+
+    Parameters:
+    - data: numpy array or list (e.g., an image).
+    - statistic: string specifying the statistic to compute ('mean', 'median', or 'std').
+    - threshold: threshold value (numeric); maximum number or percentage of NaNs that is tolerated.
+    - threshold_type: 'percent' (default) or 'count' (specific number of elements).
+
+    Returns:
+    - The calculated statistic (float).
+    """
+    arr = N.asarray(data)
+
+    if arr.size == 0:
+        return N.nan
+
+    nan_count = N.isnan(arr).sum()
+
+    # Determine the limit depending on the threshold type
+    if threshold_type == 'percent':
+        limit = N.clip(threshold / 100.0, 0, 1) * arr.size
+    elif threshold_type == 'count':
+        limit = N.clip(int(threshold), 0, arr.size)
+    else:
+        raise ValueError("The threshold_type parameter must be either 'percent' or 'count'.")
+
+    # Map the requested statistic to the appropriate numpy functions
+    if statistic == 'mean':
+        nan_func = N.nanmean
+        classic_func = N.mean
+    elif statistic == 'median':
+        nan_func = N.nanmedian
+        classic_func = N.median
+    elif statistic == 'std':
+        nan_func = N.nanstd
+        classic_func = N.std
+    else:
+        raise ValueError("The statistic parameter must be 'mean', 'median', or 'std'.")
+
+    # Below the threshold: ignore NaNs (use nan* functions)
+    if nan_count <= limit:
+        return nan_func(arr)
+
+    # Above or equal to the threshold: use classic functions (do not ignore NaNs)
+    else:
+        return classic_func(arr)
 
 def poly(c,x):
     """ y = Sum { c(i)*x^i }, i=0,len(c)"""
