@@ -20,7 +20,7 @@ Version 1.15.0 (unreleased):
 
     * Fix external rms and mean maps (``rmsmean_map_filename``) being silently ignored (#580)
 
-    * Fix numerous issues in the calculation of the background rms and mean maps, including the handling of masked pixels, image boundaries, adaptive rms boxes and blending of small- and large-scale maps (#409, #415, #420, #493, #520, #561, #573, #577, #593)
+    * Fix numerous issues in the calculation of the background rms and mean maps, including the handling of masked pixels, image boundaries, adaptive rms boxes and blending of small- and large-scale maps (#409, #415, #420, #520, #561, #573, #577, #593)
 
     * Fix several issues with the detection threshold, including the False Detection Rate (FDR) algorithm and its crash when no sources are found, the use of a user-supplied ``thresh_pix``, and handling of NaNs (#345, #358, #360, #530, #559, #569, #595)
 
