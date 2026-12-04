@@ -76,28 +76,13 @@ def shapeletfit(cf, Bset, cfshape):
     return y
 
 
-def atanproper(dumr, dx, dy):
-    from math import pi
-
-    ysign = (dy >= 0.0)
-    xsign = (dx >= 0.0)
-    if ysign and (not xsign): dumr = pi - dumr
-    if (not ysign) and (not xsign): dumr = pi + dumr
-    if (not ysign) and xsign: dumr = 2.0*pi - dumr
-
-    return dumr
-
 def gdist_pa(pix1, pix2, gsize):
     """ Computes FWHM in degrees in the direction towards second source, of an elliptical gaussian. """
-    from math import atan, pi, sqrt, cos, sin, tan
+    from math import atan, atan2, pi, sqrt, cos, sin, tan
 
     dx = pix2[0] - pix1[0]
     dy = pix2[1] - pix1[1]
-    if dx == 0.0:
-        val = pi/2.0
-    else:
-        dumr = atan(abs(dy/dx))
-        val = atanproper(dumr, dx, dy)
+    val = atan2(dy, dx)
 
     psi = val - (gsize[2]+90.0)/180.0*pi
 
@@ -373,18 +358,6 @@ def angsep(ra1, dec1, ra2, dec2):
     return angle
 
 
-def std(y):
-    """ Returns unbiased standard deviation. """
-    from math import sqrt
-    import numpy as N
-
-    l=len(y)
-    s=N.std(y)
-    if l == 1:
-        return s
-    else:
-        return s*sqrt(float(l)/(l-1))
-
 def imageshift(image, shift):
     """
     Shift a 2D image using Fourier phase shifts.
@@ -431,7 +404,7 @@ def momanalmask_gaus(subim, mask, isrc, bmar_p, allpara=True):
         Gaussian to the remaining emission, which rarely gets flagged.
         Returns normalised peak, centroid, FWHM and P.A. assuming North is top.
     """
-    from math import sqrt, atan, pi
+    from math import sqrt, pi
     from .const import fwsig
     import numpy as N
 
@@ -442,7 +415,6 @@ def momanalmask_gaus(subim, mask, isrc, bmar_p, allpara=True):
     for coord in index:
         tot += subim[coord]
         m1 += N.array(coord)*subim[coord]
-
     with N.errstate(divide='ignore'):
         mompara[0] = tot/bmar_p
         mompara[1:3] = m1/tot
@@ -455,12 +427,13 @@ def momanalmask_gaus(subim, mask, isrc, bmar_p, allpara=True):
 
             mompara[3] = sqrt((m2[0]+m2[1]+sqrt((m2[0]-m2[1])*(m2[0]-m2[1])+4.0*m11*m11))/(2.0*tot))*fwsig
             mompara[4] = sqrt((m2[0]+m2[1]-sqrt((m2[0]-m2[1])*(m2[0]-m2[1])+4.0*m11*m11))/(2.0*tot))*fwsig
-            dumr = atan(abs(2.0*m11/(m2[0]-m2[1])))
-            dumr = atanproper(dumr, m2[0]-m2[1], 2.0*m11)
-            mompara[5] = 0.5*dumr*180.0/pi - 90.0
-            if mompara[5] < 0.0: mompara[5] += 180.0
-    return mompara
 
+            dumr = N.arctan2(2.0*m11, m2[0]-m2[1]) % (2.0*pi)
+            mompara[5] = 0.5*dumr*180.0/pi - 90.0
+
+            if mompara[5] < 0.0:
+                mompara[5] += 180.0
+    return mompara
 
 def fit_gaus2d(data, p_ini, x, y, mask = None, err = None):
     """ Fit 2d gaussian to data with x and y also being 2d numpy arrays with x and y positions.
@@ -620,7 +593,7 @@ def get_errors(img, p, stdav, bm_pix=None, fixed_to_beam=False):
                     e_pa = 2.0 / (d2 * dumrr3 * pow(dumrr1, 0.25) * pow(dumrr2, 1.25)) * 180.0 / pi
 
                 # The following error is calculated using Eq. 36 of Condon+ (1998)
-                e_tot = pp[6] * sqrt(e_peak * e_peak / (pp[0] * pp[0]) + (0.25 / dumr / dumr) *
+                e_tot = abs(pp[6]) * sqrt(e_peak * e_peak / (pp[0] * pp[0]) + (0.25 / dumr / dumr) *
                         (e_maj * e_maj / (size[0] * size[0]) + e_min * e_min / (size[1] * size[1])))
             except Exception as exc:
                 if img.opts.verbose_fitting:
@@ -639,11 +612,11 @@ def get_errors(img, p, stdav, bm_pix=None, fixed_to_beam=False):
                 # When the size was fixed to that of the beam during the fit, set
                 # uncertainties on the size to zero and reduce the error in the fluxes
                 # by sqrt(2) (see Eq. 25 of Condon 1997)
+                e_peak /= sq2
+                e_tot = abs(pp[6] * e_peak / pp[0]) if pp[0] != 0 else 0.0
                 e_maj = 0.0
                 e_min = 0.0
                 e_pa = 0.0
-                e_peak /= sq2
-                e_tot /= sq2
             errors = errors + [e_peak, e_x0, e_y0, e_maj, e_min, e_pa, e_tot]
 
     return errors
@@ -1223,7 +1196,7 @@ def make_fits_image(imagedata, wcsobj, beam, freq, equinox, telescope, xmin=0, y
     # Add frequency info
     header['RESTFRQ'] = freq
     header['CRVAL4'] = freq
-    header['CDELT4'] = 3e8
+    # header['CDELT4'] = 3e8
     header['CRPIX4'] = 1.0
     header['CUNIT4'] = 'HZ'
     header['CTYPE4'] = 'FREQ'
