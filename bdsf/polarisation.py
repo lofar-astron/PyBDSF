@@ -71,7 +71,7 @@ class Op_polarisation(Op):
                 mask = img.mask_arr
 
                 # Set up image object for PI image.
-                pi_chain, pi_opts = self.setpara_bdsm(img)
+                pi_chain, pi_opts = self.setpara_bdsm(img, mylog)
                 pimg = Image(pi_opts)
                 pimg.beam = img.beam
                 pimg.pixel_beam = img.pixel_beam
@@ -467,8 +467,7 @@ class Op_polarisation(Op):
             uperr = 1.0 - frac
         return frac, loerr, uperr
 
-    ####################################################################################
-    def setpara_bdsm(self, img):
+    def setpara_bdsm(self, img, mylog):
         chain = [Op_preprocess, Op_rmsimage(), Op_threshold(), Op_islands(),
                  Op_gausfit(), Op_gaul2srl(), Op_make_residimage()]
 
@@ -478,11 +477,13 @@ class Op_polarisation(Op):
         if img.opts.pi_thresh_pix is not None:
             opts['thresh_pix'] = img.opts.pi_thresh_pix
         opts['thresh'] = 'hard'
-        # The PI image is Rician-biased (always positive), so a zero background
-        # mean, which check_meanmap() picks for images it deems confused, would
-        # lower the detection thresholds and pick up many spurious noise peaks
         if opts['mean_map'] == 'default':
             opts['mean_map'] = 'const'
+            mylogger.userinfo(mylog,
+                "Using constant background mean for the PI image instead of "
+                "the default mean-map mode, because the PI image is "
+                "Rician-biased (always positive)."
+            )
         opts['polarisation_do'] = False
         opts['filename'] = ''
         opts['detection_image'] = ''
