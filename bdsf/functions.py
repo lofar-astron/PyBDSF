@@ -76,7 +76,7 @@ def adaptive_stat(data, statistic, threshold, threshold_type='percent'):
         raise ValueError("The statistic parameter must be 'mean', 'median', or 'std'.")
 
     # Below the threshold: ignore NaNs (use nan* functions)
-    if nan_count < limit:
+    if nan_count <= limit:
         return nan_func(arr)
 
     # Above or equal to the threshold: use classic functions (do not ignore NaNs)
