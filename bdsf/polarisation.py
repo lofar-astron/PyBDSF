@@ -467,7 +467,6 @@ class Op_polarisation(Op):
             uperr = 1.0 - frac
         return frac, loerr, uperr
 
-    ####################################################################################
     def setpara_bdsm(self, img):
         chain = [Op_preprocess, Op_rmsimage(), Op_threshold(), Op_islands(),
                  Op_gausfit(), Op_gaul2srl(), Op_make_residimage()]
