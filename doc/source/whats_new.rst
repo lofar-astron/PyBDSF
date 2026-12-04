@@ -56,7 +56,7 @@ Version 1.15.0 (unreleased):
 
     * Fix filename completion for ``tput`` and ``tget`` in the interactive shell (#547)
 
-    * PyBDSF no longer changes the global NumPy error handling and warning filters when used as a library (#477, #540)
+    * Limit NumPy error handling changes in ``functions.py`` to the calculations that need them, and remove the global warning filter from ``plotresults.py`` (#477, #540)
 
     * Fix compatibility with NumPy 2.5 (#325, #341)
 
