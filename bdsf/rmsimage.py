@@ -208,13 +208,12 @@ class Op_rmsimage(Op):
         rank = len(shape)
         connectivity = ndimage.generate_binary_structure(rank, rank)
         if do_adapt:
-            mylogger.userinfo(mylog, "Using adaptive scaling of rms_box")
             while len(isl_size_bright) < 5 and threshold >= adapt_thresh:
                 isl_size_bright=[]
                 isl_maxposn = []
                 isl_area_highthresh = []
                 if img.masked:
-                    act_pixels = ~(mask.copy())
+                    act_pixels = ~mask
                     act_pixels[~mask] = (image[~mask]-cmean)/threshold >= crms
                 else:
                     act_pixels = (image-cmean)/threshold >= crms
@@ -234,7 +233,7 @@ class Op_rmsimage(Op):
         # largest island at this threshold to set the large-scale rms_box
         threshold = 10.0
         if img.masked:
-            act_pixels = ~(mask.copy())
+            act_pixels = ~mask
             act_pixels[~mask] = (image[~mask]-cmean)/threshold >= crms
         else:
             act_pixels = (image-cmean)/threshold >= crms
@@ -249,7 +248,9 @@ class Op_rmsimage(Op):
                                           np.array((s[0].start, s[1].start)))
                 dists = [np.hypot(p[0] - isl_maxposn_lowthresh[0], p[1] - isl_maxposn_lowthresh[1]) for p in isl_maxposn]
                 # When changing the treshold from 500 to 10 sigma, peak position can move by a few pixels,
-                # so we allow for a small arbitrary distance between the two positions
+                # so we allow for a small arbitrary distance between the two positions.
+                # TODO: In the future this value could be replaced by a parameter representing a fraction of the beam
+                # size measured in pixels.
                 if min(dists) <= 2.5:
                     isl_area_lowthresh = (labels[s] == idx+1).sum()/img.pixel_beamarea()*2.0
                     bright_indx = int(np.argmin(dists))
@@ -377,6 +378,30 @@ class Op_rmsimage(Op):
                             img.mean_map_type = 'map'
 
                 elif (opts.rms_map is not False) or (opts.mean_map not in ['zero', 'const']):
+                    if ipol == 0:
+                        # Logged only here: this is the only branch that computes
+                        # per-box clipped statistics, and only once (not per polarisation)
+                        if kappa > 0:
+                            mylog.info('Background statistics: noise assumed Gaussian and stationary within each '
+                                       f'rms_box. Clipping threshold fixed at kappa_clip = {kappa}; correlation between '
+                                       'pixels is not taken into account.')
+                        else:
+                            mylog.info('Background statistics: noise assumed Gaussian and stationary within each '
+                                       'rms_box, correlated only on the scale of the restoring beam (one independent '
+                                       f'sample per beam area, A_beam = {-kappa:.1f} pixels).')
+                            mylog.info('Clipping threshold: recomputed at every clipping iteration as '
+                                       'kappa = sqrt(2) * erfcinv(1 / (2 * N_eff)), with N_eff = N_pix / A_beam, '
+                                       'where N_pix is the number of pixels still unclipped in that iteration '
+                                       '(not the number of pixels in the rms_box), and with a minimum of 3.0.')
+                        mylog.info('The clipped rms is corrected for the truncation of a Gaussian distribution at '
+                                   '+/- kappa * sigma. The effect of pixel correlation on the rms estimate is not '
+                                   'corrected, so it may be less accurate if the noise correlation differs from the '
+                                   'restoring beam (e.g. resampled, smoothed or mosaicked images, strong sidelobes) or '
+                                   'if rms_box contains only a few beams.')
+                    if do_adapt and ipol == 0 and not img.waveletimage:
+                        # Only report adaptive scaling once we know the
+                        # rms/mean maps are actually computed with it
+                        mylogger.userinfo(mylog, "Using adaptive scaling of rms_box")
                     if len(data.shape) == 2:   ## 2d case
                         mean, rms = self.calculate_maps(img, data, mean, rms, mask, map_opts, do_adapt=do_adapt,
                                         bright_pt_coords=isl_pos, rms_box2=img.rms_box,
@@ -502,9 +527,7 @@ class Op_rmsimage(Op):
         """
 
         mylog = mylogger.logging.getLogger("PyBDSF."+img.log+"Rmsimage.Checkrms  ")
-        cdelt = img.wcs_obj.acdelt[:2]
-        bm = (img.beam[0], img.beam[1])
-        fw_pix = sqrt(np.prod(bm)/abs(np.prod(cdelt)))
+        fw_pix = sqrt(img.pixel_beamarea())
         if img.masked:
             stdsub = np.std(rms[~img.mask_arr])
         else:
@@ -513,7 +536,7 @@ class Op_rmsimage(Op):
         rms_expect = img.clipped_rms/sqrt(2)/img.rms_box[0]*fw_pix
         mylog.debug('%s %10.6f %s' % ('Standard deviation of rms image = ', stdsub*1000.0, 'mJy'))
         mylog.debug('%s %10.6f %s' % ('Expected standard deviation = ', rms_expect*1000.0, 'mJy'))
-        if stdsub > 1.1*rms_expect:
+        if stdsub > 1.1*rms_expect: # see https://github.com/lofar-astron/PyBDSF/pull/616
             img.use_rms_map = True
             mylogger.userinfo(mylog, 'Variation in rms image significant')
         else:
@@ -529,9 +552,7 @@ class Op_rmsimage(Op):
         """
 
         mylog = mylogger.logging.getLogger("PyBDSF."+img.log+"Rmsimage.Checkmean ")
-        cdelt = img.wcs_obj.acdelt[:2]
-        bm = (img.beam[0], img.beam[1])
-        fw_pix = sqrt(np.prod(bm)/abs(np.prod(cdelt)))
+        fw_pix = sqrt(img.pixel_beamarea())
         if img.masked:
             stdsub = np.std(mean[~img.mask_arr])
         else:
@@ -542,7 +563,7 @@ class Op_rmsimage(Op):
 
         # For mean map, use a higher threshold than for the rms map, as radio images
         # should rarely, if ever, have significant variations in the mean
-        if stdsub > 5.0*rms_expect:
+        if stdsub > 5.0*rms_expect: # see https://github.com/lofar-astron/PyBDSF/pull/616
             img.mean_map_type = 'map'
             mylogger.userinfo(mylog, 'Variation in mean image significant')
         else:
@@ -564,16 +585,28 @@ class Op_rmsimage(Op):
         opts = img.opts
         kappa = map_opts[0]
         spline_rank = opts.spline_rank
+        # Only the rms map falls back to linear interpolation to avoid negative
+        # values; the mean map keeps the user's spline_rank
+        mean_interp = spline_rank
         cache = {}
         while not rms_ok:
             self.map_2d(data, mean, rms, mask, *map_opts, do_adapt=do_adapt,
                         bright_pt_coords=bright_pt_coords, rms_box2=rms_box2,
-                        logname=logname, ncores=ncores, cache=cache)
-            if img.masked:
-                test = np.any(rms[~img.mask_arr] < 0.0)
-            else:
-                test = np.any(rms < 0.0)
-            if test:
+                        logname=logname, ncores=ncores, cache=cache, mean_interp=mean_interp)
+            # Only consider finite, unmasked pixels when checking the RMS map
+            valid_pixels = np.isfinite(rms)
+            if isinstance(mask, np.ndarray):
+                valid_pixels &= ~mask
+
+            n_valid = np.count_nonzero(valid_pixels)
+            if n_valid == 0:
+                # Nothing to check (e.g., a fully masked plane); accept the map as is, as was done before this check was added
+                mylog.warning('No finite unmasked pixels in RMS map; skipping check for negative values')
+                rms_ok = True
+                break
+
+            negative_pixels = valid_pixels & (rms < 0.0)
+            if np.any(negative_pixels):
                 rms_ok = False
                 if (opts.rms_box_bright is None and do_adapt) or (opts.rms_box is None and not do_adapt):
                         # Increase box by 20%
@@ -611,7 +644,8 @@ class Op_rmsimage(Op):
                     # User has specified box size, use order=1 to prevent negatives
                     if spline_rank > 1:
                         mylog.warning('Negative values found in rms map interpolated with spline_rank = %i' % spline_rank)
-                        mylog.warning('Using spline_rank = 1 (bilinear interpolation) instead')
+                        mylog.warning('Using spline_rank = 1 (bilinear interpolation) for the rms map instead; '
+                                      'the mean map keeps spline_rank = %i' % mean_interp)
                         spline_rank = 1
                         if do_adapt:
                             map_opts = (kappa, img.rms_box_bright, spline_rank)
@@ -620,17 +654,17 @@ class Op_rmsimage(Op):
                     else:
                         # We could be catastrophically wrong, or have a local problem with the
                         # interpolation. If the latter, we can rescue it by interpolating again
-                        fraction = np.sum(rms<0)/np.size(rms)
+                        fraction = np.count_nonzero(negative_pixels) / n_valid
                         if fraction < 1e-3:
                             mylog.warning('Trying to interpolate for small fraction (%.2g) of negative rms values' % fraction)
                             ys,xs=rms.shape
                             xx, yy = np.meshgrid(np.arange(xs), np.arange(ys))
-                            mask = rms<0
-                            good_x = xx[~mask]
-                            good_y = yy[~mask]
-                            good_v = rms[~mask]
-                            missing_x = xx[mask]
-                            missing_y = yy[mask]
+                            good = valid_pixels & ~negative_pixels
+                            good_x = xx[good]
+                            good_y = yy[good]
+                            good_v = rms[good]
+                            missing_x = xx[negative_pixels]
+                            missing_y = yy[negative_pixels]
                             interp_values = interpolate.griddata((good_x, good_y), good_v, (missing_x, missing_y), method='nearest')
                             rms[missing_y, missing_x] = interp_values
                             rms_ok = True
@@ -645,8 +679,8 @@ class Op_rmsimage(Op):
 
 
     def map_2d(self, arr, out_mean, out_rms, mask=False,
-               kappa=3, box=None, interp=1, do_adapt=False,
-               bright_pt_coords=None, rms_box2=None, logname='', ncores=None, cache=None):
+               kappa=3, box=None, rms_interp=1, do_adapt=False,
+               bright_pt_coords=None, rms_box2=None, logname='', ncores=None, cache=None, mean_interp=None):
         """Calculate mean&rms maps and store them into provided arrays
 
         Parameters:
@@ -655,8 +689,9 @@ class Op_rmsimage(Op):
         mask: mask
         kappa: clipping value for rms/mean calculations
         box: tuple of (box_size, box_step) for calculating map
-        interp: order of interpolating spline used to interpolate
-                calculated map
+        rms_interp: order of interpolating spline used to interpolate
+                the calculated rms map (and the mean map, unless
+                mean_interp is given)
         do_adapt: use adaptive binning
         bright_pt_coords: coordinates of bright sources, used with do_adapt
                 to weight the maps towards the small-scale values
@@ -667,7 +702,12 @@ class Op_rmsimage(Op):
         cache: optional dict passed to rms_mean_map() to reuse maps computed
                 for the same (box, kappa); must only be shared between calls
                 with the same arr and mask
+        mean_interp: order of interpolating spline used to interpolate
+                the calculated mean map. If None (default), the value of
+                rms_interp is used
         """
+        if mean_interp is None:
+            mean_interp = rms_interp
         axes, mean_map1, rms_map1 = self.rms_mean_map(arr, mask, kappa, box, ncores, cache=cache)
         ax = [self.remap_axis(ashp, axv) for (ashp, axv) in zip(arr.shape, axes)][-1::-1]
         if do_adapt:
@@ -682,8 +722,8 @@ class Op_rmsimage(Op):
                 np.interp(a1, a2, np.arange(len(a2)))
                 for a1, a2 in zip(axes, axes2)
             ][::-1]
-            mapcoord_threaded(rms_map2,  ax2, order=interp, output=out_rms2, ncores=ncores)
-            mapcoord_threaded(mean_map2, ax2, order=interp, output=out_mean2, ncores=ncores)
+            mapcoord_threaded(rms_map2,  ax2, order=rms_interp, output=out_rms2, ncores=ncores)
+            mapcoord_threaded(mean_map2, ax2, order=mean_interp, output=out_mean2, ncores=ncores)
 
             # For each bright source, find nearest points and weight them towards
             # the small scale maps.
@@ -702,7 +742,6 @@ class Op_rmsimage(Op):
                 xx, yy = np.indices((bbox_xsize, bbox_ysize))
                 dist = np.hypot(xx - src_center[0], yy - src_center[1])
                 weights = np.ones((bbox_xsize, bbox_ysize))
-
                 # Taper weights to 0 where small-scale value is within a factor of
                 # 2 of the original large scale value. Use distance to the center of
                 # the box to determine taper value. This tapering prevents the use of
@@ -720,15 +759,14 @@ class Op_rmsimage(Op):
             blend = weights_map > 0
             rms_map = np.where(blend, rms_map1 * weights_map + out_rms2 * (1.0 - weights_map), out_rms2)
             mean_map = np.where(blend, mean_map1 * weights_map + out_mean2 * (1.0 - weights_map), out_mean2)
-
         else:
             rms_map = rms_map1
             mean_map = mean_map1
 
         # Interpolate to image coords
         mylog = mylogger.logging.getLogger(logname+"Rmsimage")
-        mapcoord_threaded(rms_map,  ax, order=interp, output=out_rms, ncores=ncores)
-        mapcoord_threaded(mean_map, ax, order=interp, output=out_mean, ncores=ncores)
+        mapcoord_threaded(rms_map,  ax, order=rms_interp, output=out_rms, ncores=ncores)
+        mapcoord_threaded(mean_map, ax, order=mean_interp, output=out_mean, ncores=ncores)
 
         # Apply mask to mean_map and rms_map by setting masked values to NaN
         if isinstance(mask, np.ndarray):
@@ -1005,15 +1043,15 @@ class Op_rmsimage(Op):
     def for_masked_mp(self, mask, arr, ind, kappa):
 
         a, b, c, d = ind
+        cnt = 0
         if mask is None:
-            m, r, cm, cr, cnt = func.bstat(arr[a:b, c:d], mask, kappa)
-            if cnt > 198: cm = m; cr = r
+            _, _, cm, cr, cnt = func.bstat(arr[a:b, c:d], mask, kappa)
         else:
             mask_win = mask[a:b, c:d]
             npix_unmasked = mask_win.size - np.count_nonzero(mask_win)
+
             if npix_unmasked > 20: # find clipped mean/rms
-                m, r, cm, cr, cnt = func.bstat(arr[a:b, c:d], mask_win, kappa)
-                if cnt > 198: cm = m; cr = r
+                _, _, cm, cr, cnt = func.bstat(arr[a:b, c:d], mask_win, kappa)
             else:
                 if npix_unmasked > 5:
                     # First take the same windows for which the mask was calculated
@@ -1023,15 +1061,23 @@ class Op_rmsimage(Op):
                     # Calculate standard deviation estimated from Median Absolute Deviation (MAD)
                     # MAD = median(|x - median(x)|). The scale factor for a Gaussian distribution is 1.4826
                     cr = np.nanmedian(np.abs(valid_pixels - cm)) * 1.4826
-                    
+
                     # Protection against zero noise (e.g. all pixels have the same value)
                     if cr == 0.0:
                         cr = np.nanstd(valid_pixels) # fallback
                         if cr == 0.0:
-                            cr = np.inf           # finall fallback
+                            cr = np.inf           # final fallback
                 else: # too few unmasked pixels --> set mean/rms to inf
                     cm = np.inf
                     cr = np.inf
+
+        # Warn when sigma-clipping requires an unusually large number of iterations.
+        # This does not necessarily indicate non-convergence.
+        if cnt > 198:
+            mylogger.logging.getLogger("PyBDSF.RmsMean").warning(
+                f'Sigma clipping required {cnt} iterations in RMS window [{a}, {b}, {c}, {d}]. '
+                'Keeping the clipped mean and rms.'
+            )
 
         return cm, cr
 
