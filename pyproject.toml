@@ -9,7 +9,7 @@ requires = [
     "meson",
     "ninja",
     "numpy",
-    "scikit-build>=0.13",
+    "scikit-build>=0.13,<1.0",
     "setuptools",
     "setuptools<65; python_version<'3.12'",
     "setuptools_scm",
