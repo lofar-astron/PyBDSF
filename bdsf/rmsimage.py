@@ -567,7 +567,7 @@ class Op_rmsimage(Op):
             img.mean_map_type = 'map'
             mylogger.userinfo(mylog, 'Variation in mean image significant')
         else:
-            if img.confused:
+            if img.confused and not img._pi:
                 img.mean_map_type = 'zero'
             else:
                 img.mean_map_type = 'const'
