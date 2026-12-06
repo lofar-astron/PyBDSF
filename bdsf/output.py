@@ -1158,6 +1158,9 @@ def make_output_columns(obj, fits=False, objtype='gaul', incl_spin=False,
                         cnames.append(colname)
                         cunits.append(units)
                     else:
+                        if name == 'isl_mod' and not fits:
+                            # ASCII/CSV catalogs are whitespace/comma separated, so keep this column as one field
+                            val = '_'.join(str(val).replace(',', ';').split()) or '-'
                         cvals.append(val)
                         cnames.append(colname)
                         cunits.append(units)
