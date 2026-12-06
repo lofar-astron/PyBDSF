@@ -953,10 +953,10 @@ class Op_rmsimage(Op):
         # Check the two maps independently: one can be invalid even when the
         # other is complete.
         if np.any(~np.isfinite(mean_map)):
-            mean_map = self.fill_masked_regions(mean_map, map_name='mean')
+            mean_map = self.fill_masked_regions(mean_map, map_name='mean', box=box)
 
         if np.any(~np.isfinite(rms_map)):
-            rms_map = self.fill_masked_regions(rms_map, map_name='RMS')
+            rms_map = self.fill_masked_regions(rms_map, map_name='RMS', box=box)
 
         return axes, mean_map, rms_map
 
@@ -990,7 +990,7 @@ class Op_rmsimage(Op):
         return cm_cr[:, 0], cm_cr[:, 1]
 
 
-    def fill_masked_regions(self, themap, map_name='map'):
+    def fill_masked_regions(self, themap, map_name='map', box=None):
         """Fill masked regions using local median, with global median fallback."""
         # Compute global median as a fallback for finite values.
         # If the entire map is invalid, fall back to 1.0 everywhere.
@@ -1042,9 +1042,8 @@ class Op_rmsimage(Op):
 
         mylog = mylogger.logging.getLogger("PyBDSF.RmsMean")
         mylog.info(
-            "Filled %d of %d invalid cells in %s map from local neighborhoods "
-            "(row, col in RMS-map grid): %s",
-            n_local_filled, n_invalid, map_name, filled_positions
+            "Filled %d invalid cells in %s map (box size, step=%s; row, col in map grid): %s",
+            n_local_filled, map_name, box, filled_positions
         )
 
         # Replace any remaining non-finite values with global RMS median
