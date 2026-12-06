@@ -986,8 +986,7 @@ class Op_rmsimage(Op):
                 cm_cr[i] = self.for_masked_mp(mask, arr, ind, kappa)
             return cm_cr
 
-        cm_cr = np.concatenate(mp.parallel_map(process_chunk, range(nchunks),
-                                               numcores=ncores))
+        cm_cr = np.concatenate(mp.parallel_map(process_chunk, range(nchunks), numcores=ncores))
         return cm_cr[:, 0], cm_cr[:, 1]
 
 
@@ -1010,6 +1009,9 @@ class Op_rmsimage(Op):
 
         # Find coordinates of missing or invalid data
         masked_boxes = np.where(~np.isfinite(themap))
+        n_invalid = np.size(masked_boxes, 1)
+        n_local_filled = 0
+        filled_positions = []
         max_delx, max_dely = themap.shape[0], themap.shape[1]
 
         for i in range(np.size(masked_boxes, 1)):
@@ -1032,9 +1034,18 @@ class Op_rmsimage(Op):
                 if num_unmasked > 0:
                     # Use local median from the unmasked neighborhood
                     themap[x, y] = np.nanmedian(goodcutout)
+                    n_local_filled += 1
+                    filled_positions.append((int(x), int(y)))
 
                 delx += 1
                 dely += 1
+
+        mylog = mylogger.logging.getLogger("PyBDSF.RmsMean")
+        mylog.info(
+            "Filled %d of %d invalid cells in %s map from local neighborhoods "
+            "(row, col in RMS-map grid): %s",
+            n_local_filled, n_invalid, map_name, filled_positions
+        )
 
         # Replace any remaining non-finite values with global RMS median
         return np.nan_to_num(themap, nan=global_fallback, posinf=global_fallback, neginf=global_fallback)
