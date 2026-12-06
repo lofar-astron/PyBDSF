@@ -929,15 +929,21 @@ class Op_rmsimage(Op):
         n_mad = int(np.count_nonzero(method == 1))
         n_few = int(np.count_nonzero(method == 2))
         n_msk = int(np.count_nonzero(method == 3))
+        n_std = int(np.count_nonzero(method == 4))
+
         n_valid_box = method.size - n_msk
-        if n_mad + n_few > 0:
-            frac = (n_mad + n_few) / n_valid_box
+        n_unreliable = n_mad + n_std + n_few
+
+        if n_unreliable > 0:
+            frac = n_unreliable / n_valid_box
             log = mylog.warning if frac > 0.05 else mylog.info
             log('rms/mean map (box %d, step %d): %d of %d boxes containing unmasked pixels (%.1f%%) '
                 'have a less reliable estimate: %d with 6-20 unmasked pixels (median/MAD, '
-                'no small-sample correction) and %d with no estimate (filled from neighbouring '
+                'no small-sample correction), %d with 6-20 unmasked pixels (np.nanstd fallback '
+                'because MAD is zero), and %d with no estimate (filled from neighbouring '
                 'boxes). %d fully masked boxes are not counted.',
-                BS, SS, n_mad + n_few, n_valid_box, 100.0 * frac, n_mad, n_few, n_msk)
+                BS, SS, n_unreliable, n_valid_box, 100.0 * frac,
+                n_mad, n_std, n_few, n_msk)
 
         internal = tuple(coords[:n_internal].T)
         mean_map[internal] = cm[:n_internal]
@@ -1062,9 +1068,12 @@ class Op_rmsimage(Op):
 
         a, b, c, d = ind
         cnt = 0
-        # Estimator used for this box: 0 = clipped statistics (bstat),
-        # 1 = median/MAD (6-20 unmasked pixels), 2 = no estimate -> inf
-        # (1-5 unmasked pixels or zero scatter), 3 = no estimate -> inf (fully masked)
+        # Estimator used for this box:
+        # 0 = clipped statistics (bstat)
+        # 1 = median/MAD (6-20 unmasked pixels)
+        # 2 = no estimate -> inf
+        # 3 = no estimate -> inf (fully masked)
+        # 4 = standard deviation fallback (MAD == 0)
         method = 0
         if mask is None:
             _, _, cm, cr, cnt = func.bstat(arr[a:b, c:d], mask, kappa)
@@ -1091,6 +1100,8 @@ class Op_rmsimage(Op):
                         if cr == 0.0:
                             cr = np.inf           # final fallback
                             method = 2
+                        else:
+                            method = 4
                 else: # too few unmasked pixels --> set mean/rms to inf
                     cm = np.inf
                     cr = np.inf
