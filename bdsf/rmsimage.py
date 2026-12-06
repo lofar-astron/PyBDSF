@@ -169,6 +169,9 @@ class Op_rmsimage(Op):
         else:
             adapt_thresh = opts.adaptive_thresh
             if adapt_thresh < min_adapt_threshold:
+                if opts.adaptive_rms_box and not img.waveletimage:
+                    mylog.warning(f'adaptive_thresh = {adapt_thresh:.0g} is below the minimum allowed value '
+                                  f'of {min_adapt_threshold:.0g}; using adaptive_thresh = {min_adapt_threshold:.0g} instead.')
                 adapt_thresh = min_adapt_threshold
                 opts.adaptive_thresh = min_adapt_threshold
             start_thresh = adapt_thresh
