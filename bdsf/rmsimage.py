@@ -917,12 +917,27 @@ class Op_rmsimage(Op):
         inds = np.concatenate(inds)
 
         # Calculate the mean and rms for all boxes in one go
-        cm, cr = self.process_mean_rms_boxes(data, data_mask, inds, kappa, ncores)
+        cm, cr, method = self.process_mean_rms_boxes(data, data_mask, inds, kappa, ncores)
 
         if mask is not None and not np.any(np.isfinite(cm)):
             raise RuntimeError(
                 "No unmasked regions from which to determine mean and rms maps"
             )
+
+        # Report boxes whose estimate is less reliable than the standard clipped one.
+        # Fully masked boxes are counted separately: their pixels are set to NaN later anyway.
+        n_mad = int(np.count_nonzero(method == 1))
+        n_few = int(np.count_nonzero(method == 2))
+        n_msk = int(np.count_nonzero(method == 3))
+        n_valid_box = method.size - n_msk
+        if n_mad + n_few > 0:
+            frac = (n_mad + n_few) / n_valid_box
+            log = mylog.warning if frac > 0.05 else mylog.info
+            log('rms/mean map (box %d, step %d): %d of %d boxes containing unmasked pixels (%.1f%%) '
+                'have a less reliable estimate: %d with 6-20 unmasked pixels (median/MAD, '
+                'no small-sample correction) and %d with no estimate (filled from neighbouring '
+                'boxes). %d fully masked boxes are not counted.',
+                BS, SS, n_mad + n_few, n_valid_box, 100.0 * frac, n_mad, n_few, n_msk)
 
         internal = tuple(coords[:n_internal].T)
         mean_map[internal] = cm[:n_internal]
@@ -971,6 +986,9 @@ class Op_rmsimage(Op):
 
         Returns:
         cm, cr: arrays with the clipped mean and rms of each region
+        method: array with the estimator used for each region
+                (0 = clipped stats, 1 = median/MAD, 2 = no estimate,
+                3 = fully masked), see for_masked_mp()
         """
         nbox = len(ind_list)
         # parallel_map() hands the chunks out in batches to whichever process
@@ -981,14 +999,14 @@ class Op_rmsimage(Op):
 
         def process_chunk(k):
             chunk = ind_list[edges[k]:edges[k+1]]
-            cm_cr = np.empty((len(chunk), 2))
+            cm_cr = np.empty((len(chunk), 3))
             for i, ind in enumerate(chunk):
                 cm_cr[i] = self.for_masked_mp(mask, arr, ind, kappa)
             return cm_cr
 
         cm_cr = np.concatenate(mp.parallel_map(process_chunk, range(nchunks),
                                                numcores=ncores))
-        return cm_cr[:, 0], cm_cr[:, 1]
+        return cm_cr[:, 0], cm_cr[:, 1], cm_cr[:, 2].astype(np.int8)
 
 
     def fill_masked_regions(self, themap, map_name='map'):
@@ -1044,6 +1062,10 @@ class Op_rmsimage(Op):
 
         a, b, c, d = ind
         cnt = 0
+        # Estimator used for this box: 0 = clipped statistics (bstat),
+        # 1 = median/MAD (6-20 unmasked pixels), 2 = no estimate -> inf
+        # (1-5 unmasked pixels or zero scatter), 3 = no estimate -> inf (fully masked)
+        method = 0
         if mask is None:
             _, _, cm, cr, cnt = func.bstat(arr[a:b, c:d], mask, kappa)
         else:
@@ -1054,6 +1076,7 @@ class Op_rmsimage(Op):
                 _, _, cm, cr, cnt = func.bstat(arr[a:b, c:d], mask_win, kappa)
             else:
                 if npix_unmasked > 5:
+                    method = 1
                     # First take the same windows for which the mask was calculated
                     # and then select only the unmasked pixels
                     valid_pixels = arr[a:b, c:d][~mask_win]
@@ -1067,9 +1090,11 @@ class Op_rmsimage(Op):
                         cr = np.nanstd(valid_pixels) # fallback
                         if cr == 0.0:
                             cr = np.inf           # final fallback
+                            method = 2
                 else: # too few unmasked pixels --> set mean/rms to inf
                     cm = np.inf
                     cr = np.inf
+                    method = 3 if npix_unmasked == 0 else 2
 
         # Warn when sigma-clipping requires an unusually large number of iterations.
         # This does not necessarily indicate non-convergence.
@@ -1079,7 +1104,7 @@ class Op_rmsimage(Op):
                 'Keeping the clipped mean and rms.'
             )
 
-        return cm, cr
+        return cm, cr, method
 
 
     def remap_axis(self, size, arr):
