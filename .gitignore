@@ -16,8 +16,6 @@ lib/
 lib64/
 parts/
 sdist/
-src/*/*.[ao]
-*.so
 var/
 wheels/
 *.egg-info/
