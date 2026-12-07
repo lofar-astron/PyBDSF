@@ -178,9 +178,6 @@ class Opts(object):
                                  "Sparks & Axon (1999) for a more detailed treatment.")
     psf_vary_do = Bool(False,
                              doc = "Calculate PSF variation across image")
-    rm_do = Bool(False,
-                             doc = "Find rotation measure properties",
-                             group = 'hidden')
     rms_box = Option(None, Tuple(Int(), Int()),
                              doc = "Box size, step size for rms/mean map "\
                                  "calculation. Specify as (box, step) in "\
