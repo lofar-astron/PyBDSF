@@ -21,7 +21,7 @@ REPO=$(git -C "$HERE" rev-parse --show-toplevel)
 PY=$REPO/venv/bin/python
 FITS=$REPO/benchmark/NGC6048_9-MFS-image.fits
 
-"$HERE/setup_overlays.sh" "$WORK" "$REV"
+"$HERE/../setup_overlays.sh" "$WORK" "$REV"
 cd "$WORK"
 
 echo "=== bstat"
@@ -43,8 +43,8 @@ done
 (cd "$WORK/test_new" && PYTHONPATH="$WORK/pkg_new:$REPO/test" $PY -c "
 import filecmp
 from compare_outputs import compare_results
-ok = compare_results(filecmp.dircmp('$WORK/test_orig/tbdsf_process_image.in_fits_pybdsf',
-                                    'tbdsf_process_image.in_fits_pybdsf'),
+ok = compare_results(filecmp.dircmp('$WORK/test_orig/test_process_image_pybdsf',
+                                    'test_process_image_pybdsf'),
                      0.001, 1, check_images=True, check_catalogs=True, check_other=False)
 print('orig vs new outputs agree at rtol 1e-3:', ok)")
 

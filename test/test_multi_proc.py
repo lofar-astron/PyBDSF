@@ -124,14 +124,17 @@ other.shutdown()
 """
 
 
-def test_fork_while_other_pool_is_busy():
+def test_fork_while_other_pool_is_busy(tmp_path):
     # Forked workers inherit the wakeup objects of all process pools of the
     # parent, and wake them up when they exit. If another thread held the
     # lock of such an object during the fork (which test_overlapping_calls
     # can trigger), the workers hung when exiting, and so did parallel_map.
+    # `python -c` puts the current directory first on sys.path, so run it in
+    # an empty directory: in the source tree, it would import the bdsf there
+    # instead of the installed one.
     proc = subprocess.Popen([sys.executable, '-c', FORK_WHILE_LOCKED],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, start_new_session=True)
+                            text=True, start_new_session=True, cwd=tmp_path)
     try:
         output, _ = proc.communicate(timeout=60)
     except subprocess.TimeoutExpired:

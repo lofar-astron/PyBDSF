@@ -6,7 +6,7 @@
 #
 # Steps:
 #   1. Build overlay packages: pkg_orig (baseline) and pkg_new (working tree),
-#      using ../rmsimage-optimization/setup_overlays.sh
+#      using ../setup_overlays.sh
 #   2. Run test/test_multi_proc.py with the new version
 #   3. Run test/test_process_image.py with both versions, and compare their
 #      outputs at rtol 1e-3 (catalogs included)
@@ -21,14 +21,14 @@ REV=${2:-master}
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(git -C "$HERE" rev-parse --show-toplevel)
 PY=$REPO/venv/bin/python
+PYTEST=$REPO/venv/bin/pytest
 FITS=$REPO/benchmark/NGC6048_9-MFS-image.fits
 
-"$HERE/../rmsimage-optimization/setup_overlays.sh" "$WORK" "$REV"
+"$HERE/../setup_overlays.sh" "$WORK" "$REV"
 
 echo "=== test/test_multi_proc.py (new)"
-# Not in $REPO: `python -m` puts the current directory first on sys.path
-(cd "$WORK" && PYTHONPATH="$WORK/pkg_new" $PY -m pytest -p no:cacheprovider -W error::DeprecationWarning \
-    "$REPO/test/test_multi_proc.py")
+PYTHONPATH="$WORK/pkg_new" "$PYTEST" -p no:cacheprovider -W error::DeprecationWarning \
+    "$REPO/test/test_multi_proc.py"
 
 echo "=== end-to-end test"
 for v in orig new; do
@@ -38,8 +38,8 @@ done
 (cd "$WORK/test_new" && PYTHONPATH="$WORK/pkg_new:$REPO/test" $PY -c "
 import filecmp
 from compare_outputs import compare_results
-ok = compare_results(filecmp.dircmp('$WORK/test_orig/tbdsf_process_image.in_fits_pybdsf',
-                                    'tbdsf_process_image.in_fits_pybdsf'),
+ok = compare_results(filecmp.dircmp('$WORK/test_orig/test_process_image_pybdsf',
+                                    'test_process_image_pybdsf'),
                      0.001, 1, check_images=True, check_catalogs=True, check_other=False)
 print('orig vs new outputs agree at rtol 1e-3:', ok)")
 

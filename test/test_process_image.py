@@ -6,10 +6,12 @@ system (architecture, libraries) as the one that generated the reference
 outputs (x86-64 Linux). Some fits in this test are ill-conditioned, so that
 tiny differences in rounding can change their results; therefore, CI jobs,
 which may run on other systems, use a larger tolerance (--rtol 0.03).
+
+The outputs are written to a temporary directory, or to the directory given
+with the pytest option --outdir.
 """
 import filecmp
 import os
-import shutil
 
 import bdsf
 from compare_outputs import compare_results
@@ -24,14 +26,13 @@ OPERATIONS = [
 ]
 
 
-def test_process_image(rtol, tmp_path, monkeypatch):
-    # Run in a temporary directory, so that the outputs do not end up in the
-    # source tree
-    for name in ('tbdsf_process_image.in', 'tbdsf_process_image.in_fits'):
-        shutil.copy(os.path.join(HERE, name), tmp_path)
-    monkeypatch.chdir(tmp_path)
-
-    img = bdsf.process_image('tbdsf_process_image.in', ncores=2, output_all=True)
+def test_process_image(rtol, outdir):
+    # The options are read from test_process_image.in. The image is read from
+    # this directory, and PyBDSF writes its outputs (in a subdirectory
+    # test_process_image_pybdsf, named after the image) and log to `outdir`.
+    img = bdsf.process_image(os.path.join(HERE, 'test_process_image.in'),
+                             filename=os.path.join(HERE, 'test_process_image.fits'),
+                             outdir=outdir, ncores=2, output_all=True)
     assert img
     missing = [oper for oper in OPERATIONS if oper not in img.completed_Ops]
     assert not missing, 'operations not completed: %s' % missing
@@ -40,7 +41,8 @@ def test_process_image(rtol, tmp_path, monkeypatch):
     # text files are not compared, because small differences in a few fits can
     # change them considerably.
     assert compare_results(
-        filecmp.dircmp("tbdsf_process_image.in_fits_pybdsf", os.path.join(HERE, "reference_outputs")),
+        filecmp.dircmp(os.path.join(outdir, 'test_process_image_pybdsf'),
+                       os.path.join(HERE, 'reference_outputs')),
         rtol=rtol,
         verbosity=0,  # only print warnings and errors
         check_images=True,  # compare the rms values (within rtol) of images
