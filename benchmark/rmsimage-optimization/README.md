@@ -17,7 +17,8 @@ working tree (`pkg_new`).
 | `bench_rms_mean_map.py <pkg> <label> <fits> <out.npz> [--tiled]` | Times `rms_mean_map` and saves the maps |
 | `compare_maps.py <ref.npz> <new.npz> [--rtol r]` | Compares maps from two runs |
 
-`run_comparison.sh` also runs `test/tbdsf_process_image.py` with both
+`run_comparison.sh` also runs `test/test_process_image.py` (with
+`../run_test_process_image.sh`) with both
 versions, compares their outputs at rtol 1e-3 (catalogs included), and times
 `../run_pybdsf.py` with both.
 

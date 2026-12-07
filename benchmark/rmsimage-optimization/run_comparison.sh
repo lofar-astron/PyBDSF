@@ -7,11 +7,14 @@
 #   1. Build overlay packages (baseline revision vs working tree)
 #   2. bstat speed/accuracy comparison
 #   3. rms_mean_map timings + map comparison (normal and 2x2 tiled image)
-#   4. End-to-end test (test/tbdsf_process_image.py) with both versions, and a
+#   4. End-to-end test (test/test_process_image.py) with both versions, and a
 #      direct comparison of their outputs at rtol 1e-3 (catalogs included)
 #   5. Full benchmark/run_pybdsf.py with both versions
 set -e
 WORK=${1:?usage: $0 <work dir> [git revision]}
+# The subshells below change directory, so PYTHONPATH must be absolute
+mkdir -p "$WORK"
+WORK=$(cd "$WORK" && pwd)
 REV=${2:-HEAD}
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(git -C "$HERE" rev-parse --show-toplevel)
@@ -34,13 +37,10 @@ $PY "$HERE/compare_maps.py" "$WORK/maps_tiled_orig.npz" "$WORK/maps_tiled_new.np
 
 echo "=== end-to-end test"
 for v in orig new; do
-    rm -rf "$WORK/test_$v"
-    mkdir "$WORK/test_$v"
-    cp -r "$REPO"/test/{tbdsf_process_image.py,compare_outputs.py,tbdsf_process_image.in,tbdsf_process_image.in_fits,reference_outputs} "$WORK/test_$v/"
-    (cd "$WORK/test_$v" && PYTHONPATH="$WORK/pkg_$v" $PY tbdsf_process_image.py > run.log 2>&1 \
-        && echo "$v: test passed" || echo "$v: test FAILED (see $WORK/test_$v/run.log)")
+    "$HERE/../run_test_process_image.sh" "$WORK/pkg_$v" "$WORK/test_$v" \
+        && echo "$v: test passed" || echo "$v: test FAILED (see $WORK/test_$v/run.log)"
 done
-(cd "$WORK/test_new" && PYTHONPATH="$WORK/pkg_new" $PY -c "
+(cd "$WORK/test_new" && PYTHONPATH="$WORK/pkg_new:$REPO/test" $PY -c "
 import filecmp
 from compare_outputs import compare_results
 ok = compare_results(filecmp.dircmp('$WORK/test_orig/tbdsf_process_image.in_fits_pybdsf',

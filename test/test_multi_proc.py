@@ -1,7 +1,4 @@
-"""Tests for bdsf.multi_proc.parallel_map
-
-Run with: python tmulti_proc.py (exit status 0 if all tests pass)
-"""
+"""Tests for bdsf.multi_proc.parallel_map"""
 import concurrent.futures
 import multiprocessing
 import os
@@ -13,6 +10,7 @@ import time
 from unittest.mock import patch
 
 import numpy as np
+import pytest
 
 from bdsf import multi_proc as mp
 
@@ -154,22 +152,14 @@ def test_nested_calls():
 
 
 def test_exception_propagates():
-    try:
+    with pytest.raises(ValueError, match='item 5 failed'):
         mp.parallel_map(fail_on_five, range(20), numcores=4)
-    except ValueError as e:
-        assert 'item 5 failed' in str(e)
-    else:
-        raise AssertionError('ValueError not raised')
 
 
 def test_killed_worker_raises():
     start = time.time()
-    try:
+    with pytest.raises(concurrent.futures.process.BrokenProcessPool):
         mp.parallel_map(die_on_three, range(40), numcores=4)
-    except concurrent.futures.process.BrokenProcessPool:
-        pass
-    else:
-        raise AssertionError('BrokenProcessPool not raised')
     assert time.time() - start < 30
 
 
@@ -180,11 +170,8 @@ def test_interrupt_stops_workers():
     signal.alarm(2)
     start = time.time()
     try:
-        mp.parallel_map(time.sleep, [60] * 4, numcores=2)
-    except KeyboardInterrupt:
-        pass
-    else:
-        raise AssertionError('KeyboardInterrupt not raised')
+        with pytest.raises(KeyboardInterrupt):
+            mp.parallel_map(time.sleep, [60] * 4, numcores=2)
     finally:
         signal.alarm(0)
         signal.signal(signal.SIGALRM, old_handler)
@@ -206,18 +193,3 @@ def test_statusbar():
     mp.parallel_map(square, range(100), numcores=4, bar=bar)
     assert bar.pos == 100
     assert bar.stopped
-
-
-if __name__ == '__main__':
-    failed = 0
-    for name, test in list(globals().items()):
-        if name.startswith('test_') and callable(test):
-            try:
-                test()
-                # Flush so that the CI log shows when each test ends (with a
-                # pipe, stdout is otherwise only flushed when a test forks)
-                print('PASSED', name, flush=True)
-            except Exception as e:
-                failed += 1
-                print('FAILED', name, repr(e), flush=True)
-    sys.exit(1 if failed else 0)

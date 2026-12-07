@@ -53,8 +53,8 @@ jobs:
 
     - name: Build and install PyBDSF
       run: |
-        python -m pip install .
+        python -m pip install .[test]
 
     - name: Test PyBDSF
       run: |
-        cd test && python tgausfit_shape.py && python tmulti_proc.py && python tbdsf_process_image.py --rtol 0.03
+        pytest --rtol 0.03

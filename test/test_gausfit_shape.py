@@ -55,9 +55,3 @@ def test_fit_beam():
     assert _fit_beam(block, beam, true_beam, fix_to_beam=False) == (beam, False)
     # With fix_to_beam the existing behaviour is unchanged.
     assert _fit_beam(line, beam, true_beam, fix_to_beam=True) == (beam, True)
-
-
-if __name__ == '__main__':
-    test_rank_check()
-    test_fit_beam()
-    print('tgausfit_shape: all checks passed')
