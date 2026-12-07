@@ -169,6 +169,9 @@ class Op_rmsimage(Op):
         else:
             adapt_thresh = opts.adaptive_thresh
             if adapt_thresh < min_adapt_threshold:
+                if opts.adaptive_rms_box and not img.waveletimage:
+                    mylog.warning(f'adaptive_thresh = {adapt_thresh:g} is below the minimum allowed value '
+                                  f'of {min_adapt_threshold:g}; using adaptive_thresh = {min_adapt_threshold:g} instead.')
                 adapt_thresh = min_adapt_threshold
                 opts.adaptive_thresh = min_adapt_threshold
             start_thresh = adapt_thresh
@@ -213,7 +216,7 @@ class Op_rmsimage(Op):
                 isl_maxposn = []
                 isl_area_highthresh = []
                 if img.masked:
-                    act_pixels = ~(mask.copy())
+                    act_pixels = ~mask
                     act_pixels[~mask] = (image[~mask]-cmean)/threshold >= crms
                 else:
                     act_pixels = (image-cmean)/threshold >= crms
@@ -233,7 +236,7 @@ class Op_rmsimage(Op):
         # largest island at this threshold to set the large-scale rms_box
         threshold = 10.0
         if img.masked:
-            act_pixels = ~(mask.copy())
+            act_pixels = ~mask
             act_pixels[~mask] = (image[~mask]-cmean)/threshold >= crms
         else:
             act_pixels = (image-cmean)/threshold >= crms
@@ -378,6 +381,26 @@ class Op_rmsimage(Op):
                             img.mean_map_type = 'map'
 
                 elif (opts.rms_map is not False) or (opts.mean_map not in ['zero', 'const']):
+                    if ipol == 0:
+                        # Logged only here: this is the only branch that computes
+                        # per-box clipped statistics, and only once (not per polarisation)
+                        if kappa > 0:
+                            mylog.info('Background statistics: noise assumed Gaussian and stationary within each '
+                                       f'rms_box. Clipping threshold fixed at kappa_clip = {kappa}; correlation between '
+                                       'pixels is not taken into account.')
+                        else:
+                            mylog.info('Background statistics: noise assumed Gaussian and stationary within each '
+                                       'rms_box, correlated only on the scale of the restoring beam (one independent '
+                                       f'sample per beam area, A_beam = {-kappa:.1f} pixels).')
+                            mylog.info('Clipping threshold: recomputed at every clipping iteration as '
+                                       'kappa = sqrt(2) * erfcinv(1 / (2 * N_eff)), with N_eff = N_pix / A_beam, '
+                                       'where N_pix is the number of pixels still unclipped in that iteration '
+                                       '(not the number of pixels in the rms_box), and with a minimum of 3.0.')
+                        mylog.info('The clipped rms is corrected for the truncation of a Gaussian distribution at '
+                                   '+/- kappa * sigma. The effect of pixel correlation on the rms estimate is not '
+                                   'corrected, so it may be less accurate if the noise correlation differs from the '
+                                   'restoring beam (e.g. resampled, smoothed or mosaicked images, strong sidelobes) or '
+                                   'if rms_box contains only a few beams.')
                     if do_adapt and ipol == 0 and not img.waveletimage:
                         # Only report adaptive scaling once we know the
                         # rms/mean maps are actually computed with it
@@ -722,7 +745,6 @@ class Op_rmsimage(Op):
                 xx, yy = np.indices((bbox_xsize, bbox_ysize))
                 dist = np.hypot(xx - src_center[0], yy - src_center[1])
                 weights = np.ones((bbox_xsize, bbox_ysize))
-
                 # Taper weights to 0 where small-scale value is within a factor of
                 # 2 of the original large scale value. Use distance to the center of
                 # the box to determine taper value. This tapering prevents the use of
@@ -740,7 +762,6 @@ class Op_rmsimage(Op):
             blend = weights_map > 0
             rms_map = np.where(blend, rms_map1 * weights_map + out_rms2 * (1.0 - weights_map), out_rms2)
             mean_map = np.where(blend, mean_map1 * weights_map + out_mean2 * (1.0 - weights_map), out_mean2)
-
         else:
             rms_map = rms_map1
             mean_map = mean_map1
