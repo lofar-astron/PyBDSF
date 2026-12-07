@@ -51,13 +51,9 @@ def changelog():
 
     2026/11/23 - Update reference outputs after fixed Gaussian shape change (#604) (#606)
 
-    2026/11/20 - Use Claude token
-
     2026/11/20 - Use fixed Gaussian shape for rank-deficient island masks (#604)
 
     2026/11/20 - Renamed reference model FITS files (#605)
-
-    2026/11/20 - Add GitHub Actions workflow for @claude mentions (#582)
 
     2026/11/19 - Fix distorted beam detection for wrapped PAs (#571)
 
