@@ -107,6 +107,14 @@ jobs:
 
     - name: Push the badge to the badges branch
       run: |
+        # Runs finish in any order, so a run for an older commit can finish
+        # after the run for a newer one. Only publish the badge of the commit
+        # that is still the tip of the branch.
+        tip=$(git ls-remote origin "$GITHUB_REF" | cut -f1)
+        if [ "$tip" != "$GITHUB_SHA" ]; then
+          echo "Not updating the badge: ${GITHUB_REF#refs/heads/} has moved on to $tip"
+          exit 0
+        fi
         git switch --orphan badges
         cp "$RUNNER_TEMP/coverage.svg" .
         git add coverage.svg
