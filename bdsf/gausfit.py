@@ -568,6 +568,10 @@ class Op_gausfit(Op):
                   'less reliable' % (isl.island_id, island_modified,
                                      isl.size_active, island_modified_npix))
         if not fitok or len(gaul) == 0:
+            # Moment analysis uses the original island mask, so any resize
+            # attempted above does not describe the returned Gaussian.
+            island_modified = None
+            island_modified_npix = None
             # If all else fails, try to use moment analysis
             if verbose:
                 print('All else has failed, trying moment analysis')
