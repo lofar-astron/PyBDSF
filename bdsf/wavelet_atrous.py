@@ -231,8 +231,6 @@ class Op_wavelet_atrous(Op):
                         wopts['ini_gausfit'] = 'default'
                     else:
                         wopts['ini_gausfit'] = 'nobeam'
-                    else:
-                        wopts['ini_gausfit'] = 'nobeam'
 
                     wimg = Image(wopts)
                     wimg.beam = tuple(img.pix2beam(beam_pix))
