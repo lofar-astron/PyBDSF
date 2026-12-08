@@ -995,10 +995,12 @@ class Op_rmsimage(Op):
         each chunk returns arrays, to keep the multiprocessing overhead low.
 
         Returns:
-        cm, cr: arrays with the clipped mean and rms of each region
-        method: array with the estimator used for each region
-                (0 = clipped stats, 1 = median/MAD, 2 = no estimate,
-                3 = fully masked), see for_masked_mp()
+            cm, cr: arrays with the clipped mean and rms of each region
+            method: array with the estimator used for each region
+                    (0 = clipped stats, 1 = median/MAD,
+                    2 = no estimate, 3 = fully masked,
+                    4 = standard deviation fallback when MAD == 0),
+                    see for_masked_mp()
         """
         nbox = len(ind_list)
         # parallel_map() hands the chunks out in batches to whichever process
