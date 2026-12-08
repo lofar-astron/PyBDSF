@@ -711,14 +711,14 @@ class Op_rmsimage(Op):
         """
         if mean_interp is None:
             mean_interp = rms_interp
-        axes, mean_map1, rms_map1 = self.rms_mean_map(arr, mask, kappa, box, ncores, cache=cache)
+        axes, mean_map1, rms_map1 = self.rms_mean_map(arr, mask, kappa, box, ncores, cache=cache, scale_label="small-scale" if do_adapt else "single-scale")
         ax = [self.remap_axis(ashp, axv) for (ashp, axv) in zip(arr.shape, axes)][-1::-1]
         if do_adapt:
             out_rms2 = np.zeros(rms_map1.shape, dtype=np.float32)
             out_mean2 = np.zeros(rms_map1.shape, dtype=np.float32)
             # Generate rms/mean maps on large scale
             box2 = rms_box2
-            axes2, mean_map2, rms_map2 = self.rms_mean_map(arr, mask, kappa, box2, ncores, cache=cache)
+            axes2, mean_map2, rms_map2 = self.rms_mean_map(arr, mask, kappa, box2, ncores, cache=cache, scale_label="large-scale")
 
             # Interpolate to get maps on small scale grid
             ax2 = [
@@ -777,8 +777,7 @@ class Op_rmsimage(Op):
             out_mean[pix_masked] = np.nan
             out_rms[pix_masked] = np.nan
 
-    def rms_mean_map(self, arr, mask=False, kappa=3, box=None, ncores=None,
-                 cache=None):
+    def rms_mean_map(self, arr, mask=False, kappa=3, box=None, ncores=None, cache=None, scale_label=None):
         """Calculate map of the mean/rms values
 
         Parameters:
@@ -829,14 +828,14 @@ class Op_rmsimage(Op):
         if box is None:
             box = (50, 25)
         if cache is None:
-            return self._calculate_rms_mean_map(arr, mask, kappa, box, ncores)
+            return self._calculate_rms_mean_map(arr, mask, kappa, box, ncores, scale_label=scale_label)
         key = (tuple(box), kappa)
         if key not in cache:
-            cache[key] = self._calculate_rms_mean_map(arr, mask, kappa, box, ncores)
+            cache[key] = self._calculate_rms_mean_map(arr, mask, kappa, box, ncores, scale_label=scale_label)
         return cache[key]
 
 
-    def _calculate_rms_mean_map(self, arr, mask, kappa, box, ncores):
+    def _calculate_rms_mean_map(self, arr, mask, kappa, box, ncores, scale_label=None):
         """Compute the mean/rms maps; see rms_mean_map() for details."""
         mylog = mylogger.logging.getLogger("PyBDSF.RmsMean")
         if box[0] < box[1]:
@@ -940,12 +939,14 @@ class Op_rmsimage(Op):
         if n_unreliable > 0:
             frac = n_unreliable / n_valid_box
             log = mylog.warning if frac > 0.05 else mylog.info
-            log('rms/mean map (box %d, step %d): %d of %d boxes containing unmasked pixels (%.1f%%) '
+            scale_txt = f"{scale_label}, " if scale_label else ""
+
+            log('rms/mean map (%sbox %d, step %d): %d of %d boxes containing unmasked pixels (%.1f%%) '
                 'have a less reliable estimate: %d with 6-20 unmasked pixels (median/MAD, '
                 'no small-sample correction), %d with 6-20 unmasked pixels (np.nanstd fallback '
                 'because MAD is zero), and %d with no estimate (at most 5 unmasked pixels or '
                 'zero variance; filled from neighbouring boxes). %d fully masked boxes are not counted.',
-                BS, SS, n_unreliable, n_valid_box, 100.0 * frac,
+                scale_txt, BS, SS, n_unreliable, n_valid_box, 100.0 * frac,
                 n_mad, n_std, n_no_estimate, n_msk)
 
         internal = tuple(coords[:n_internal].T)
