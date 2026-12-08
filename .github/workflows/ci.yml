@@ -62,7 +62,8 @@ jobs:
 
     - name: Test PyBDSF
       run: |
-        pytest --cov --cov-report=term --cov-report=xml
+        pytest --cov --cov-report=term --cov-report=xml \
+          --outdir "$RUNNER_TEMP/test-outputs"
 
     - name: Add coverage report to the job summary
       id: coverage
@@ -70,6 +71,13 @@ jobs:
       run: |
         python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
         echo "total=$(python -m coverage report --format=total)" >> "$GITHUB_OUTPUT"
+
+    - name: Upload the outputs of test_process_image
+      if: ${{ failure() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: test-outputs
+        path: ${{ runner.temp }}/test-outputs
 
     - name: Upload coverage report
       if: ${{ !cancelled() }}
