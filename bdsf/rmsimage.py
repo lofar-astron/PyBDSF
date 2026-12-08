@@ -930,12 +930,12 @@ class Op_rmsimage(Op):
         # Report boxes whose estimate is less reliable than the standard clipped one.
         # Fully masked boxes are counted separately: their pixels are set to NaN later anyway.
         n_mad = int(np.count_nonzero(method == 1))
-        n_few = int(np.count_nonzero(method == 2))
+        n_no_estimate = int(np.count_nonzero(method == 2))
         n_msk = int(np.count_nonzero(method == 3))
         n_std = int(np.count_nonzero(method == 4))
 
         n_valid_box = method.size - n_msk
-        n_unreliable = n_mad + n_std + n_few
+        n_unreliable = n_mad + n_std + n_no_estimate
 
         if n_unreliable > 0:
             frac = n_unreliable / n_valid_box
@@ -943,10 +943,10 @@ class Op_rmsimage(Op):
             log('rms/mean map (box %d, step %d): %d of %d boxes containing unmasked pixels (%.1f%%) '
                 'have a less reliable estimate: %d with 6-20 unmasked pixels (median/MAD, '
                 'no small-sample correction), %d with 6-20 unmasked pixels (np.nanstd fallback '
-                'because MAD is zero), and %d with no estimate (filled from neighbouring '
-                'boxes). %d fully masked boxes are not counted.',
+                'because MAD is zero), and %d with no estimate (at most 5 unmasked pixels or '
+                'zero variance; filled from neighbouring boxes). %d fully masked boxes are not counted.',
                 BS, SS, n_unreliable, n_valid_box, 100.0 * frac,
-                n_mad, n_std, n_few, n_msk)
+                n_mad, n_std, n_no_estimate, n_msk)
 
         internal = tuple(coords[:n_internal].T)
         mean_map[internal] = cm[:n_internal]
