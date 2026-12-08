@@ -169,6 +169,9 @@ class Op_rmsimage(Op):
         else:
             adapt_thresh = opts.adaptive_thresh
             if adapt_thresh < min_adapt_threshold:
+                if opts.adaptive_rms_box and not img.waveletimage:
+                    mylog.warning(f'adaptive_thresh = {adapt_thresh:g} is below the minimum allowed value '
+                                  f'of {min_adapt_threshold:g}; using adaptive_thresh = {min_adapt_threshold:g} instead.')
                 adapt_thresh = min_adapt_threshold
                 opts.adaptive_thresh = min_adapt_threshold
             start_thresh = adapt_thresh
@@ -708,14 +711,14 @@ class Op_rmsimage(Op):
         """
         if mean_interp is None:
             mean_interp = rms_interp
-        axes, mean_map1, rms_map1 = self.rms_mean_map(arr, mask, kappa, box, ncores, cache=cache)
+        axes, mean_map1, rms_map1 = self.rms_mean_map(arr, mask, kappa, box, ncores, cache=cache, scale_label="small-scale" if do_adapt else "single-scale")
         ax = [self.remap_axis(ashp, axv) for (ashp, axv) in zip(arr.shape, axes)][-1::-1]
         if do_adapt:
             out_rms2 = np.zeros(rms_map1.shape, dtype=np.float32)
             out_mean2 = np.zeros(rms_map1.shape, dtype=np.float32)
             # Generate rms/mean maps on large scale
             box2 = rms_box2
-            axes2, mean_map2, rms_map2 = self.rms_mean_map(arr, mask, kappa, box2, ncores, cache=cache)
+            axes2, mean_map2, rms_map2 = self.rms_mean_map(arr, mask, kappa, box2, ncores, cache=cache, scale_label="large-scale")
 
             # Interpolate to get maps on small scale grid
             ax2 = [
@@ -774,8 +777,7 @@ class Op_rmsimage(Op):
             out_mean[pix_masked] = np.nan
             out_rms[pix_masked] = np.nan
 
-    def rms_mean_map(self, arr, mask=False, kappa=3, box=None, ncores=None,
-                 cache=None):
+    def rms_mean_map(self, arr, mask=False, kappa=3, box=None, ncores=None, cache=None, scale_label=None):
         """Calculate map of the mean/rms values
 
         Parameters:
@@ -826,14 +828,14 @@ class Op_rmsimage(Op):
         if box is None:
             box = (50, 25)
         if cache is None:
-            return self._calculate_rms_mean_map(arr, mask, kappa, box, ncores)
+            return self._calculate_rms_mean_map(arr, mask, kappa, box, ncores, scale_label=scale_label)
         key = (tuple(box), kappa)
         if key not in cache:
-            cache[key] = self._calculate_rms_mean_map(arr, mask, kappa, box, ncores)
+            cache[key] = self._calculate_rms_mean_map(arr, mask, kappa, box, ncores, scale_label=scale_label)
         return cache[key]
 
 
-    def _calculate_rms_mean_map(self, arr, mask, kappa, box, ncores):
+    def _calculate_rms_mean_map(self, arr, mask, kappa, box, ncores, scale_label=None):
         """Compute the mean/rms maps; see rms_mean_map() for details."""
         mylog = mylogger.logging.getLogger("PyBDSF.RmsMean")
         if box[0] < box[1]:
@@ -917,12 +919,35 @@ class Op_rmsimage(Op):
         inds = np.concatenate(inds)
 
         # Calculate the mean and rms for all boxes in one go
-        cm, cr = self.process_mean_rms_boxes(data, data_mask, inds, kappa, ncores)
+        cm, cr, method = self.process_mean_rms_boxes(data, data_mask, inds, kappa, ncores)
 
         if mask is not None and not np.any(np.isfinite(cm)):
             raise RuntimeError(
                 "No unmasked regions from which to determine mean and rms maps"
             )
+
+        # Report boxes whose estimate is less reliable than the standard clipped one.
+        # Fully masked boxes are counted separately: their pixels are set to NaN later anyway.
+        n_mad = int(np.count_nonzero(method == 1))
+        n_no_estimate = int(np.count_nonzero(method == 2))
+        n_msk = int(np.count_nonzero(method == 3))
+        n_std = int(np.count_nonzero(method == 4))
+
+        n_valid_box = method.size - n_msk
+        n_unreliable = n_mad + n_std + n_no_estimate
+
+        if n_unreliable > 0:
+            frac = n_unreliable / n_valid_box
+            log = mylog.warning if frac > 0.05 else mylog.info
+            scale_txt = f"{scale_label}, " if scale_label else ""
+
+            log('rms/mean map (%sbox %d, step %d): %d of %d boxes containing unmasked pixels (%.1f%%) '
+                'have a less reliable estimate: %d with 6-20 unmasked pixels (median/MAD, '
+                'no small-sample correction), %d with 6-20 unmasked pixels (np.nanstd fallback '
+                'because MAD is zero), and %d with no estimate (at most 5 unmasked pixels or '
+                'zero variance; filled from neighbouring boxes). %d fully masked boxes are not counted.',
+                scale_txt, BS, SS, n_unreliable, n_valid_box, 100.0 * frac,
+                n_mad, n_std, n_no_estimate, n_msk)
 
         internal = tuple(coords[:n_internal].T)
         mean_map[internal] = cm[:n_internal]
@@ -969,7 +994,12 @@ class Op_rmsimage(Op):
         each chunk returns arrays, to keep the multiprocessing overhead low.
 
         Returns:
-        cm, cr: arrays with the clipped mean and rms of each region
+            cm, cr: arrays with the clipped mean and rms of each region
+            method: array with the estimator used for each region
+                    (0 = clipped stats, 1 = median/MAD,
+                    2 = no estimate, 3 = fully masked,
+                    4 = standard deviation fallback when MAD == 0),
+                    see for_masked_mp()
         """
         nbox = len(ind_list)
 
@@ -981,15 +1011,13 @@ class Op_rmsimage(Op):
 
         def process_chunk(k):
             chunk = ind_list[edges[k]:edges[k+1]]
-            cm_cr = np.empty((len(chunk), 2))
+            cm_cr = np.empty((len(chunk), 3))
             for i, ind in enumerate(chunk):
                 cm_cr[i] = self.for_masked_mp(mask, arr, ind, kappa)
             return cm_cr
 
-        cm_cr = np.concatenate(mp.parallel_map(
-            process_chunk, range(nchunks), numcores=ncores
-        ))
-        return cm_cr[:, 0], cm_cr[:, 1]
+        cm_cr = np.concatenate(mp.parallel_map(process_chunk, range(nchunks), numcores=ncores))
+        return cm_cr[:, 0], cm_cr[:, 1], cm_cr[:, 2].astype(np.int8)
 
     def fill_masked_regions(self, themap, map_name='map'):
         """Fill invalid regions using local medians from the original map."""
@@ -1042,32 +1070,47 @@ class Op_rmsimage(Op):
 
         a, b, c, d = ind
         cnt = 0
+        # Estimator used for this box:
+        # 0 = clipped statistics (bstat)
+        # 1 = median/MAD (6-20 unmasked pixels)
+        # 2 = no estimate -> inf
+        # 3 = no estimate -> inf (fully masked)
+        # 4 = standard deviation fallback (MAD == 0)
+        method = 0
         if mask is None:
             _, _, cm, cr, cnt = func.bstat(arr[a:b, c:d], mask, kappa)
         else:
             mask_win = mask[a:b, c:d]
-            npix_unmasked = mask_win.size - np.count_nonzero(mask_win)
+            data_win = arr[a:b, c:d]
+            # Count only finite, unmasked pixels.
+            valid = (~mask_win) & np.isfinite(data_win)
+            valid_pixels = data_win[valid]
+            npix_unmasked = valid_pixels.size
 
             if npix_unmasked > 20: # find clipped mean/rms
-                _, _, cm, cr, cnt = func.bstat(arr[a:b, c:d], mask_win, kappa)
-            else:
-                if npix_unmasked > 5:
-                    # First take the same windows for which the mask was calculated
-                    # and then select only the unmasked pixels
-                    valid_pixels = arr[a:b, c:d][~mask_win]
-                    cm = np.nanmedian(valid_pixels)
-                    # Calculate standard deviation estimated from Median Absolute Deviation (MAD)
-                    # MAD = median(|x - median(x)|). The scale factor for a Gaussian distribution is 1.4826
-                    cr = np.nanmedian(np.abs(valid_pixels - cm)) * 1.4826
+                _, _, cm, cr, cnt = func.bstat(data_win, ~valid, kappa)
 
-                    # Protection against zero noise (e.g. all pixels have the same value)
+            elif npix_unmasked > 5:
+                method = 1
+                cm = np.median(valid_pixels)
+
+                # Calculate standard deviation estimated from Median Absolute
+                # Deviation (MAD). The scale factor for a Gaussian distribution is 1.4826.
+                cr = np.median(np.abs(valid_pixels - cm)) * 1.4826
+
+                # Protection against zero noise (e.g. all pixels have the same value)
+                if cr == 0.0:
+                    cr = np.std(valid_pixels) # fallback
                     if cr == 0.0:
-                        cr = np.nanstd(valid_pixels) # fallback
-                        if cr == 0.0:
-                            cr = np.inf           # final fallback
-                else: # too few unmasked pixels --> set mean/rms to inf
-                    cm = np.inf
-                    cr = np.inf
+                        cr = np.inf           # final fallback
+                        method = 2
+                    else:
+                        method = 4
+
+            else: # too few finite, unmasked pixels --> set mean/rms to inf
+                cm = np.inf
+                cr = np.inf
+                method = 3 if np.all(mask_win) else 2
 
         # Warn when sigma-clipping requires an unusually large number of iterations.
         # This does not necessarily indicate non-convergence.
@@ -1077,7 +1120,7 @@ class Op_rmsimage(Op):
                 'Keeping the clipped mean and rms.'
             )
 
-        return cm, cr
+        return cm, cr, method
 
 
     def remap_axis(self, size, arr):
