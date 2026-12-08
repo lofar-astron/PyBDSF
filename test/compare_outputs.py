@@ -94,7 +94,11 @@ def fits_files_are_similar(file1, file2, rtol, verbosity):
     :return bool: True if FITS files are similar, else False
     """
     logger.debug("Comparing '%s' and '%s'", file1, file2)
-    diff = astropy.io.fits.FITSDiff(file1, file2, rtol=rtol, ignore_keywords=["COMMENT"])
+    # INIMAGE holds the path of the input image, which depends on how PyBDSF
+    # was called
+    diff = astropy.io.fits.FITSDiff(
+        file1, file2, rtol=rtol, ignore_keywords=["COMMENT", "INIMAGE"]
+    )
     agree = diff.identical
     if agree:
         logger.info("FITS files '%s' and '%s' are similar", file1, file2)

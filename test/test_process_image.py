@@ -38,15 +38,15 @@ def test_process_image(rtol, outdir):
     missing = [oper for oper in OPERATIONS if oper not in img.completed_Ops]
     assert not missing, 'operations not completed: %s' % missing
 
-    # Check if the outputs agree with the reference ones. Catalogs and other
-    # text files are not compared, because small differences in a few fits can
-    # change them considerably.
+    # Check if the outputs agree with the reference ones. Text files (such as
+    # the text versions of the catalogs) are not compared, because they are
+    # compared exactly, without a tolerance.
     assert compare_results(
         filecmp.dircmp(os.path.join(outdir, 'test_process_image_pybdsf'),
                        os.path.join(HERE, 'reference_outputs')),
         rtol=rtol,
         verbosity=1,  # also print what differs (shown only if the test fails)
         check_images=True,  # compare the rms values (within rtol) of images
-        check_catalogs=False,  # compare entries (within rtol) in FITS catalogs
+        check_catalogs=True,  # compare entries (within rtol) in FITS catalogs
         check_other=False  # compare entries in text files
     ), 'outputs differ from the reference outputs (see the log above)'
