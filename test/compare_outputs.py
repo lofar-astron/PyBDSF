@@ -29,6 +29,11 @@ warnings.filterwarnings("ignore", category=astropy.wcs.FITSFixedWarning)
 # Global Logger object, will be initialized in init_logger()
 logger = None
 
+# Header keywords of FITS files that are not compared. COMMENT and INIMAGE
+# contain the path of the input image, which depends on how PyBDSF was called;
+# a long path also takes more COMMENT cards.
+IGNORED_KEYWORDS = ["COMMENT", "INIMAGE"]
+
 
 def check_all_files_present(dcmp):
     """
@@ -94,12 +99,17 @@ def fits_files_are_similar(file1, file2, rtol, verbosity):
     :return bool: True if FITS files are similar, else False
     """
     logger.debug("Comparing '%s' and '%s'", file1, file2)
-    # INIMAGE holds the path of the input image, which depends on how PyBDSF
-    # was called
-    diff = astropy.io.fits.FITSDiff(
-        file1, file2, rtol=rtol, ignore_keywords=["COMMENT", "INIMAGE"]
-    )
-    agree = diff.identical
+    with astropy.io.fits.open(file1) as hdul1, astropy.io.fits.open(file2) as hdul2:
+        # Remove the keywords that are not compared, instead of passing them
+        # as `ignore_keywords`: FITSDiff would still compare the number of
+        # cards, which includes them
+        for hdul in (hdul1, hdul2):
+            for hdu in hdul:
+                for keyword in IGNORED_KEYWORDS:
+                    hdu.header.remove(keyword, ignore_missing=True, remove_all=True)
+        diff = astropy.io.fits.FITSDiff(hdul1, hdul2, rtol=rtol)
+        agree = diff.identical
+        report = "" if agree or verbosity <= 0 else diff.report()
     if agree:
         logger.info("FITS files '%s' and '%s' are similar", file1, file2)
     else:
@@ -109,7 +119,7 @@ def fits_files_are_similar(file1, file2, rtol, verbosity):
                 file1,
                 file2,
                 rtol,
-                diff.report(),
+                report,
             )
         else:
             logger.error(
