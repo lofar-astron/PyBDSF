@@ -1085,33 +1085,36 @@ class Op_rmsimage(Op):
             _, _, cm, cr, cnt = func.bstat(arr[a:b, c:d], mask, kappa)
         else:
             mask_win = mask[a:b, c:d]
-            npix_unmasked = mask_win.size - np.count_nonzero(mask_win)
+            data_win = arr[a:b, c:d]
+            # Count only finite, unmasked pixels.
+            valid = (~mask_win) & np.isfinite(data_win)
+            valid_pixels = data_win[valid]
+            npix_unmasked = valid_pixels.size
 
             if npix_unmasked > 20: # find clipped mean/rms
-                _, _, cm, cr, cnt = func.bstat(arr[a:b, c:d], mask_win, kappa)
-            else:
-                if npix_unmasked > 5:
-                    method = 1
-                    # First take the same windows for which the mask was calculated
-                    # and then select only the unmasked pixels
-                    valid_pixels = arr[a:b, c:d][~mask_win]
-                    cm = np.nanmedian(valid_pixels)
-                    # Calculate standard deviation estimated from Median Absolute Deviation (MAD)
-                    # MAD = median(|x - median(x)|). The scale factor for a Gaussian distribution is 1.4826
-                    cr = np.nanmedian(np.abs(valid_pixels - cm)) * 1.4826
+                _, _, cm, cr, cnt = func.bstat(data_win, ~valid, kappa)
 
-                    # Protection against zero noise (e.g. all pixels have the same value)
+            elif npix_unmasked > 5:
+                method = 1
+                cm = np.median(valid_pixels)
+
+                # Calculate standard deviation estimated from Median Absolute
+                # Deviation (MAD). The scale factor for a Gaussian distribution is 1.4826.
+                cr = np.median(np.abs(valid_pixels - cm)) * 1.4826
+
+                # Protection against zero noise (e.g. all pixels have the same value)
+                if cr == 0.0:
+                    cr = np.std(valid_pixels) # fallback
                     if cr == 0.0:
-                        cr = np.nanstd(valid_pixels) # fallback
-                        if cr == 0.0:
-                            cr = np.inf           # final fallback
-                            method = 2
-                        else:
-                            method = 4
-                else: # too few unmasked pixels --> set mean/rms to inf
-                    cm = np.inf
-                    cr = np.inf
-                    method = 3 if npix_unmasked == 0 else 2
+                        cr = np.inf           # final fallback
+                        method = 2
+                    else:
+                        method = 4
+
+            else: # too few finite, unmasked pixels --> set mean/rms to inf
+                cm = np.inf
+                cr = np.inf
+                method = 3 if np.all(mask_win) else 2
 
         # Warn when sigma-clipping requires an unusually large number of iterations.
         # This does not necessarily indicate non-convergence.
