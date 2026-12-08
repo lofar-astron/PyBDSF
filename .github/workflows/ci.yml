@@ -5,9 +5,14 @@ on:
   push:
     branches: ["master"]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      coverage: ${{ steps.coverage.outputs.total }}
     timeout-minutes: 30
     steps:
     - uses: actions/checkout@v6
@@ -60,9 +65,11 @@ jobs:
         pytest --rtol 0.03 --cov --cov-report=term --cov-report=xml
 
     - name: Add coverage report to the job summary
+      id: coverage
       if: ${{ !cancelled() }}
       run: |
         python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+        echo "total=$(python -m coverage report --format=total)" >> "$GITHUB_OUTPUT"
 
     - name: Upload coverage report
       if: ${{ !cancelled() }}
@@ -70,3 +77,32 @@ jobs:
       with:
         name: coverage
         path: coverage.xml
+
+  # Publish the coverage badge shown in the README. It is the only file on the
+  # branch `badges`, which is rewritten as a single commit every time.
+  coverage-badge:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: coverage-badge
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Make the coverage badge
+      env:
+        COVERAGE: ${{ needs.build.outputs.coverage }}
+      run: |
+        python .github/coverage_badge.py "$COVERAGE" "$RUNNER_TEMP/coverage.svg"
+
+    - name: Push the badge to the badges branch
+      run: |
+        git switch --orphan badges
+        cp "$RUNNER_TEMP/coverage.svg" .
+        git add coverage.svg
+        git -c user.name="github-actions[bot]" \
+          -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+          commit -q -m "Coverage badge for ${GITHUB_SHA}"
+        git push --force origin badges
