@@ -234,8 +234,6 @@ class Op_wavelet_atrous(Op):
 
                     wimg = Image(wopts)
                     wimg.beam = tuple(img.pix2beam(beam_pix))
-
-                    wimg.orig_beam = img.beam
                     wimg.orig_beam = img.beam
                     wimg.pixel_beam = img.pixel_beam
                     wimg.pixel_beamarea = img.pixel_beamarea
