@@ -1,11 +1,12 @@
 """End-to-end test of bdsf.process_image(), comparing the outputs with reference outputs.
 
 The outputs are compared within a relative tolerance, set with the pytest
-option --rtol. The default is suitable when the test runs on the same kind of
-system (architecture, libraries) as the one that generated the reference
-outputs (x86-64 Linux). Some fits in this test are ill-conditioned, so that
-tiny differences in rounding can change their results; therefore, CI jobs,
-which may run on other systems, use a larger tolerance (--rtol 0.03).
+option --rtol. The default (0.001) is suitable when the test runs on the same
+kind of system (architecture, libraries) as the one that generated the
+reference outputs (x86-64 Linux), such as the CI workflow. Some fits in this
+test are ill-conditioned, so that tiny differences in rounding can change
+their results; therefore, the wheels built by the release workflow, which
+are also tested on macOS, are tested with a larger tolerance (--rtol 0.03).
 
 The outputs are written to a temporary directory, or to the directory given
 with the pytest option --outdir.

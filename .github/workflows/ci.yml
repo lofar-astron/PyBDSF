@@ -62,7 +62,7 @@ jobs:
 
     - name: Test PyBDSF
       run: |
-        pytest --rtol 0.03 --cov --cov-report=term --cov-report=xml
+        pytest --cov --cov-report=term --cov-report=xml
 
     - name: Add coverage report to the job summary
       id: coverage
