@@ -666,6 +666,7 @@ class Source(object):
         # Add attribute definitions needed for output
         self.source_id_def           = Int(doc="Source index", colname='Source_id')
         self.code_def                = String(doc='Source code S, C, or M', colname='S_Code')
+        self.isl_mod_def             = String(doc="Island resize info if fit succeeded after shrinking/expanding", colname='Isl_mod')
         self.total_flux_def          = Float(doc="Total flux density (Jy)", colname='Total_flux', units='Jy')
         self.total_fluxE_def         = Float(doc="Error in total flux density (Jy)", colname='E_Total_flux',
                                     units='Jy')
@@ -759,6 +760,12 @@ class Source(object):
         self.ngaus = ngaus
         self.island_id = island_id
         self.gaussians = gaussians
+        mods = []
+        for g in gaussians:
+            m = getattr(g, 'isl_mod', '')
+            if m and m not in mods:
+                mods.append(m)
+        self.isl_mod = '; '.join(mods)
         self.rms_isl = img.islands[island_id].rms
         self.mean_isl = img.islands[island_id].mean
         self.total_flux_isl = img.islands[island_id].total_flux
