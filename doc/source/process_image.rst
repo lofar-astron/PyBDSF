@@ -106,6 +106,8 @@ Type ``inp process_image`` to list the main reduction parameters:
                                    Specify as (box, step) in pixels. E.g., rms_box =
                                    (40, 10) => box of 40x40 pixels, step of 10
                                    pixels. None => calculate inside program
+    :term:`rms_box_log_positions` .. 20 : Maximum number of filled rms/mean map cell positions
+                                   to log; 'all' logs every position
     :term:`rms_map` ............... None : Background RMS map: True => use 2-D rms map;
                                    False => use constant rms; None => calculate
                                    inside program
@@ -214,6 +216,12 @@ Each of the parameters is described in detail below.
         .. note::
 
             The :term:`spline_rank` parameter also affects the rms and mean maps. If you find ringing artifacts in the rms or mean maps near bright sources, try adjusting this parameter.
+
+    rms_box_log_positions
+        This parameter sets the maximum number of filled rms/mean map cell positions
+        written to the log (default ``20``). Set it to a non-negative integer to
+        change the limit, or to ``'all'`` to log every position. The total number
+        of filled cells is always logged.
 
     rms_map
         This parameter is a Boolean (default is ``None``). If ``True``\, then the 2-D background rms image is computed and used. If

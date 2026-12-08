@@ -956,10 +956,12 @@ class Op_rmsimage(Op):
         # Check the two maps independently: one can be invalid even when the
         # other is complete.
         if np.any(~np.isfinite(mean_map)):
-            mean_map = self.fill_masked_regions(mean_map, map_name='mean', box=box)
+            mean_map = self.fill_masked_regions(mean_map, map_name='mean', box=box,
+                                               max_positions=opts.rms_box_log_positions)
 
         if np.any(~np.isfinite(rms_map)):
-            rms_map = self.fill_masked_regions(rms_map, map_name='RMS', box=box)
+            rms_map = self.fill_masked_regions(rms_map, map_name='RMS', box=box,
+                                               max_positions=opts.rms_box_log_positions)
 
         return axes, mean_map, rms_map
 
@@ -993,8 +995,16 @@ class Op_rmsimage(Op):
         return cm_cr[:, 0], cm_cr[:, 1]
 
 
-    def fill_masked_regions(self, themap, map_name='map', box=None):
+    def fill_masked_regions(self, themap, map_name='map', box=None, max_positions=20):
         """Fill masked regions using local median, with global median fallback."""
+        if isinstance(max_positions, str) and max_positions.lower() == 'all':
+            max_positions = None
+        elif isinstance(max_positions, (int, np.integer)) and not isinstance(max_positions, (bool, np.bool_)):
+            if max_positions < 0:
+                raise ValueError("rms_box_log_positions must be non-negative or 'all'")
+        else:
+            raise ValueError("rms_box_log_positions must be a non-negative integer or 'all'")
+
         # Compute global median as a fallback for finite values.
         # If the entire map is invalid, fall back to 1.0 everywhere.
         valid_mask = np.isfinite(themap)
@@ -1038,15 +1048,21 @@ class Op_rmsimage(Op):
                     # Use local median from the unmasked neighborhood
                     themap[x, y] = np.nanmedian(goodcutout)
                     n_local_filled += 1
-                    filled_positions.append((int(x), int(y)))
+                    if max_positions is None or len(filled_positions) < max_positions:
+                        filled_positions.append((int(x), int(y)))
 
                 delx += 1
                 dely += 1
 
         mylog = mylogger.logging.getLogger("PyBDSF.RmsMean")
+        if max_positions is not None and n_local_filled > len(filled_positions):
+            position_summary = "%s and %d more" % (
+                filled_positions, n_local_filled - len(filled_positions))
+        else:
+            position_summary = str(filled_positions)
         mylog.info(
-            "Filled %d invalid cells in %s map (box size, step=%s; row, col in map grid): %s",
-            n_local_filled, map_name, box, filled_positions
+            "Filled %d invalid cells in %s map (box size, step=%s; row, col in map grid); positions: %s",
+            n_local_filled, map_name, box, position_summary
         )
 
         # Replace any remaining non-finite values with global RMS median

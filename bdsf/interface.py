@@ -137,7 +137,7 @@ def get_op_chain(img):
     preprocess_opts += collapse_opts
 
     # Op_rmsimage()
-    rmsimage_opts = ['rms_box', 'rms_box_bright', 'adaptive_rms_box',
+    rmsimage_opts = ['rms_box', 'rms_box_bright', 'rms_box_log_positions', 'adaptive_rms_box',
                      'mean_map', 'rms_map', 'adaptive_thresh', 'rms_box_bright']
     rmsimage_opts += preprocess_opts
 

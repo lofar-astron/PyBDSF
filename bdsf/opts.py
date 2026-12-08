@@ -203,6 +203,10 @@ class Opts(object):
                                  "If adaptive_rms_box is True, the rms_box parameter "\
                                  "sets the large-scale box size that is used far "\
                                  "from bright sources.")
+    rms_box_log_positions = Any(20,
+                             doc = "Maximum number of filled rms/mean map cell positions to log; 'all' logs every position\n"
+                                 "Set to a non-negative integer to limit the number of row/column positions in the INFO log, or to 'all' to log every position. "\
+                                 "The total number of filled cells is always logged.")
     rms_map = Enum(None, True, False,
                              doc = "Background rms map: True => "\
                                  "use 2-D rms map; False => use constant rms; " \
