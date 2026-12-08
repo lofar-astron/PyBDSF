@@ -178,9 +178,6 @@ class Opts(object):
                                  "Sparks & Axon (1999) for a more detailed treatment.")
     psf_vary_do = Bool(False,
                              doc = "Calculate PSF variation across image")
-    rm_do = Bool(False,
-                             doc = "Find rotation measure properties",
-                             group = 'hidden')
     rms_box = Option(None, Tuple(Int(), Int()),
                              doc = "Box size, step size for rms/mean map "\
                                  "calculation. Specify as (box, step) in "\
@@ -357,9 +354,8 @@ class Opts(object):
                              group = 'advanced_opts')
     fdr_alpha = Float(0.05,
                              doc = "Alpha for FDR algorithm for thresholds\n"\
-                                 "If thresh is 'fdr', then the estimate of fdr_alpha "\
-                                 "(see Hancock et al. 2002 for details) is stored "\
-                                 "in this parameter.",
+                                 "If thresh is set to 'fdr', this parameter specifies the "\
+                                 "value of fdr_alpha (see Hopkins et al. 2002 for details).",
                              group = "advanced_opts")
     fdr_ratio = Float(0.1,
                              doc = "For thresh = None; " \

@@ -8,8 +8,6 @@ towards East.
 """
 
 from .image import *
-from .islands import *
-from .gaul2srl import *
 from .preprocess import Op_preprocess
 from .rmsimage import Op_rmsimage
 from .threshold import Op_threshold
@@ -198,7 +196,7 @@ class Op_polarisation(Op):
 
                     for sind, image in enumerate(ch0_images):
                         if (sind==0 and hasattr(src, '_pi')) or sind > 0: # Fit I only for PI sources
-                            p, ep = func.fit_mulgaus2d(image, gg, x, y, srcmask, fitfix)
+                            p, _ = func.fit_mulgaus2d(image, gg, x, y, srcmask, fitfix)
                             for ig in range(len(fitfix)):
                                 bm_pix = N.array([img.pixel_beam()[0], img.pixel_beam()[1], img.pixel_beam()[2]])
                                 total_flux[sind, ig] = p[ig*6]*p[ig*6+3]*p[ig*6+4]/(bm_pix[0]*bm_pix[1])
@@ -324,13 +322,13 @@ class Op_polarisation(Op):
             stokes = [I, Q, U, V] and err = [Ierr, Qerr, Uerr, Verr]
 
         """
-        I, Q, U, V = stokes
-        Ierr, Qerr, Uerr, Verr = err
+        I, Q, U, _ = stokes
+        Ierr, Qerr, Uerr, _ = err
         QUerr = N.mean([Qerr, Uerr])
         stokes_lpol = [I, Q, U, 0.0]
         err_lpol = [Ierr, Qerr, Uerr, 0.0]
 
-        lfrac, loerr, uperr, Iup, Qup, Uup, Vup = self.estimate_err_frac_with_limits(stokes_lpol, err_lpol)
+        lfrac, loerr, uperr, Iup, Qup, Uup, _ = self.estimate_err_frac_with_limits(stokes_lpol, err_lpol)
 
         # If all are detections, debias and use error propagation instead
         if not Iup and not Qup and not Uup:
@@ -413,7 +411,7 @@ class Op_polarisation(Op):
             stokes = [I, Q, U, V] and err = [Ierr, Qerr, Uerr, Verr]
 
         """
-        I, Q, U, V = stokes
+        _, Q, U, _ = stokes
         _, Qerr, Uerr, _ = err
         if abs(Q) < sig*abs(Qerr) and abs(U) < sig*abs(Uerr):
             return 0.0, 0.0
