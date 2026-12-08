@@ -57,4 +57,16 @@ jobs:
 
     - name: Test PyBDSF
       run: |
-        pytest --rtol 0.03
+        pytest --rtol 0.03 --cov --cov-report=term --cov-report=xml
+
+    - name: Add coverage report to the job summary
+      if: ${{ !cancelled() }}
+      run: |
+        python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload coverage report
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: coverage
+        path: coverage.xml
