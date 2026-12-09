@@ -58,6 +58,10 @@ dependencies = [
     "ipython!=8.11.*,!=8.12.*,!=8.13.*,!=8.14.*,!=8.15.*",
     "matplotlib",
 ]
+"test" = [
+    "pytest",
+    "pytest-cov",
+]
 
 [project.scripts]
 pybdsf = "bdsf.pybdsf:main [ishell]"
@@ -88,7 +92,8 @@ environment = """ \
     FC=gfortran \
     LD_LIBRARY_PATH="${BOOST_INSTALL_DIR}/lib" \
 """
-test-command = "cd {package}/test && python tmulti_proc.py && python tbdsf_process_image.py --rtol 0.03"
+test-extras = ["test"]
+test-command = "pytest {package}/test --rtol 0.03"
 
 [tool.cibuildwheel.macos]
 repair-wheel-command = """\
@@ -110,3 +115,38 @@ environment = """ \
 
 [tool.setuptools_scm]
 version_file = "bdsf/_version.py"
+
+
+###################
+# pytest settings #
+###################
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+testpaths = ["test"]
+addopts = ["-ra"]
+
+
+#####################
+# coverage settings #
+#####################
+
+[tool.coverage.run]
+source_pkgs = ["bdsf"]
+omit = ["*/bdsf/_version.py"]
+branch = true
+# PyBDSF runs parts of its work in forked worker processes; measure those too
+concurrency = ["multiprocessing"]
+parallel = true
+
+[tool.coverage.paths]
+# The tests run against the installed package; report its files by their
+# paths in the source tree
+source = [
+    "bdsf/",
+    "*/site-packages/bdsf/",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
