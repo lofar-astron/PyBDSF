@@ -27,8 +27,8 @@ jobs:
 
       - name: Test wheel
         run: |
-          python -m pip install dist/*.whl
-          cd test && python tgausfit_shape.py && python tmgfunction.py && python tmulti_proc.py && python tnatgrid.py && python ttessellate.py && python tbdsf_process_image.py --rtol 0.03
+          python -m pip install "$(ls dist/*.whl)[test]"
+          pytest --rtol 0.03
 
       - uses: actions/upload-artifact@v7
         with:

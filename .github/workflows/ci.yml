@@ -5,9 +5,14 @@ on:
   push:
     branches: ["master"]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      coverage: ${{ steps.coverage.outputs.total }}
     timeout-minutes: 30
     steps:
     - uses: actions/checkout@v6
@@ -17,8 +22,67 @@ jobs:
 
     - name: Build and install PyBDSF
       run: |
-        python -m pip install .
+        python -m pip install .[test]
 
     - name: Test PyBDSF
       run: |
-        cd test && python tgausfit_shape.py && python tmgfunction.py && python tmulti_proc.py && python tnatgrid.py && python ttessellate.py && python tbdsf_process_image.py --rtol 0.03
+        pytest --cov --cov-report=term --cov-report=xml \
+          --outdir "$RUNNER_TEMP/test-outputs" --rtol 0.03
+
+    - name: Add coverage report to the job summary
+      id: coverage
+      if: ${{ !cancelled() }}
+      run: |
+        python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+        echo "total=$(python -m coverage report --format=total)" >> "$GITHUB_OUTPUT"
+
+    - name: Upload the outputs of test_process_image
+      if: ${{ failure() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: test-outputs
+        path: ${{ runner.temp }}/test-outputs
+
+    - name: Upload coverage report
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: coverage
+        path: coverage.xml
+
+  # Publish the coverage badge shown in the README. It is the only file on the
+  # branch `badges`, which is rewritten as a single commit every time.
+  coverage-badge:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: coverage-badge
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Make the coverage badge
+      env:
+        COVERAGE: ${{ needs.build.outputs.coverage }}
+      run: |
+        python .github/coverage_badge.py "$COVERAGE" "$RUNNER_TEMP/coverage.svg"
+
+    - name: Push the badge to the badges branch
+      run: |
+        # Runs finish in any order, so a run for an older commit can finish
+        # after the run for a newer one. Only publish the badge of the commit
+        # that is still the tip of the branch.
+        tip=$(git ls-remote origin "$GITHUB_REF" | cut -f1)
+        if [ "$tip" != "$GITHUB_SHA" ]; then
+          echo "Not updating the badge: ${GITHUB_REF#refs/heads/} has moved on to $tip"
+          exit 0
+        fi
+        git switch --orphan badges
+        cp "$RUNNER_TEMP/coverage.svg" .
+        git add coverage.svg
+        git -c user.name="github-actions[bot]" \
+          -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+          commit -q -m "Coverage badge for ${GITHUB_SHA}"
+        git push --force origin badges

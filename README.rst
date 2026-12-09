@@ -1,6 +1,32 @@
 PyBDSF
 ======
 
+|ci| |coverage| |pypi| |python| |docs| |license|
+
+.. |ci| image:: https://github.com/lofar-astron/PyBDSF/actions/workflows/ci.yml/badge.svg?branch=master
+   :target: https://github.com/lofar-astron/PyBDSF/actions/workflows/ci.yml
+   :alt: CI status
+
+.. |coverage| image:: https://raw.githubusercontent.com/lofar-astron/PyBDSF/badges/coverage.svg
+   :target: https://github.com/lofar-astron/PyBDSF/actions/workflows/ci.yml?query=branch%3Amaster
+   :alt: Code coverage
+
+.. |pypi| image:: https://img.shields.io/pypi/v/bdsf.svg
+   :target: https://pypi.org/project/bdsf/
+   :alt: PyPI version
+
+.. |python| image:: https://img.shields.io/pypi/pyversions/bdsf.svg
+   :target: https://pypi.org/project/bdsf/
+   :alt: Supported Python versions
+
+.. |docs| image:: https://readthedocs.org/projects/pybdsf/badge/?version=latest
+   :target: https://pybdsf.readthedocs.io
+   :alt: Documentation status
+
+.. |license| image:: https://img.shields.io/badge/license-GPLv3-blue.svg
+   :target: https://github.com/lofar-astron/PyBDSF/blob/master/LICENSE
+   :alt: License: GPLv3
+
 PyBDSF (the Python **B**\ lob **D**\ etection and **S**\ ource **F**\ inder)
 is a tool designed to decompose radio interferometry images into
 sources and make available their properties for further use. PyBDSF can
@@ -51,6 +77,3 @@ dependencies (``numpy``, ``scipy`` and ``astropy``) are installed by ``pip``.
 
 If you install as a user not using conda, use ``pip install --user``.
 In this case, the script ``pybdsf`` is installed in ``~/.local/bin``, so you might want to add that to your ``$PATH``.
-
-.. image:: https://github.com/lofar-astron/PyBDSF/actions/workflows/ci.yml/badge.svg?branch=master
-    :target: https://github.com/lofar-astron/PyBDSF/actions/workflows/ci.yml

@@ -49,6 +49,10 @@ dependencies = [
     "ipython!=8.11.*,!=8.12.*,!=8.13.*,!=8.14.*,!=8.15.*",
     "matplotlib",
 ]
+"test" = [
+    "pytest",
+    "pytest-cov",
+]
 
 [project.scripts]
 pybdsf = "bdsf.pybdsf:main [ishell]"
@@ -73,3 +77,38 @@ include-package-data = false
 
 [tool.setuptools_scm]
 version_file = "bdsf/_version.py"
+
+
+###################
+# pytest settings #
+###################
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+testpaths = ["test"]
+addopts = ["-ra"]
+
+
+#####################
+# coverage settings #
+#####################
+
+[tool.coverage.run]
+source_pkgs = ["bdsf"]
+omit = ["*/bdsf/_version.py"]
+branch = true
+# PyBDSF runs parts of its work in forked worker processes; measure those too
+concurrency = ["multiprocessing"]
+parallel = true
+
+[tool.coverage.paths]
+# The tests run against the installed package; report its files by their
+# paths in the source tree
+source = [
+    "bdsf/",
+    "*/site-packages/bdsf/",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
