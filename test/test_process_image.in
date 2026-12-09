@@ -13,7 +13,7 @@ F0.0
 tp4
 sVfilename
 p5
-Vtbdsf_process_image.in_fits
+Vtest_process_image.fits
 p6
 sVflagging_opts
 p7
