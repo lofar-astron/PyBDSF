@@ -1,10 +1,10 @@
-"""Tests for bdsf.mgfunction (MGFunction and lm_fit_with_derivatives)
-"""
+"""Tests for bdsf.mgfunction (MGFunction and lm_fit_with_derivatives)"""
 import contextlib
 import io
 import warnings
 
 import numpy as np
+import pytest
 
 from bdsf.mgfunction import GaussianType, MGFunction, lm_fit_with_derivatives
 
@@ -146,12 +146,8 @@ def test_invalid_input():
                         (lambda: MGFunction(image.astype(int), mask), TypeError),
                         (lambda: fcn.add_gaussian(GaussianType.all_parameters, (1, 2, 3)), ValueError),
                         (lambda: fcn.add_gaussian(2, GAUSSIANS[0]), ValueError)):
-        try:
+        with pytest.raises(error):
             call()
-        except error:
-            pass
-        else:
-            raise AssertionError('%s not raised' % error.__name__)
 
 
 def test_degenerate_fits():

@@ -7,6 +7,7 @@ generator for every pixel.
 import warnings
 
 import numpy as np
+import pytest
 
 from bdsf import tessellate
 
@@ -346,12 +347,8 @@ def test_interface():
     check(tessellate.tessellate_roundness(13, 15, xg, yg, snr, 0.05, b's'), roundness)
     check(tessellate.tessellate_roundness(13, 15, xg, yg, snr, 0.05, b'c'),
           tessellate.tessellate_roundness(13, 15, xg, yg, snr, 0.05, 'c'))
-    try:
+    with pytest.raises(ValueError):  # generators of different lengths
         tessellate.tessellate_simple(13, 15, xg, yg[:2], snr, wts, 0.05, 's')
-    except ValueError:
-        pass
-    else:
-        raise AssertionError('ValueError not raised for generators of different lengths')
 
 
 def test_no_warnings():

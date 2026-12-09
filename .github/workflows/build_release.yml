@@ -27,8 +27,11 @@ jobs:
 
       - name: Test wheel
         run: |
-          python -m pip install "$(ls dist/*.whl)[test]"
-          pytest --rtol 0.03
+          # The extra goes after the file name of the wheel, so expand the
+          # pattern first
+          wheel=$(echo dist/*.whl)
+          python -m pip install "${wheel}[test]"
+          pytest
 
       - uses: actions/upload-artifact@v7
         with:

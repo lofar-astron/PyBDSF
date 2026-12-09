@@ -15,24 +15,28 @@
 #
 # Steps:
 #   1. Build overlay packages pkg_orig, pkg_fix and pkg_new, using
-#      ../rmsimage-optimization/setup_overlays.sh
-#   2. Run test/tnatgrid.py with the new version
-#   3. Run test/tbdsf_process_image.py with all versions, and compare the FITS
+#      ../setup_overlays.sh
+#   2. Run test/test_natgrid.py with the new version
+#   3. Run test/test_process_image.py with all versions, and compare the FITS
 #      outputs of new and fix
 #   4. Time benchmark/run_pybdsf.py with all versions (CPU time and peak
 #      memory from /usr/bin/time, wall time of each step from print_timing),
 #      and compare the FITS outputs of new and fix
 set -e
 WORK=${1:?usage: $0 <work dir> [baseline git revision] [repeats]}
+# The subshells below change directory, so PYTHONPATH must be absolute
+mkdir -p "$WORK"
+WORK=$(cd "$WORK" && pwd)
 REV=${2:-master}
 REPS=${3:-3}
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(git -C "$HERE" rev-parse --show-toplevel)
 PY=$REPO/venv/bin/python
+PYTEST=$REPO/venv/bin/pytest
 FITS=$REPO/benchmark/NGC6048_9-MFS-image.fits
 VERSIONS="orig fix new"
 
-"$HERE/../rmsimage-optimization/setup_overlays.sh" "$WORK" "$REV"
+"$HERE/../setup_overlays.sh" "$WORK" "$REV"
 rm -rf "$WORK/pkg_new/bdsf/nat"
 rm -rf "$WORK/pkg_fix"
 cp -r "$WORK/pkg_orig" "$WORK/pkg_fix"
@@ -78,20 +82,18 @@ for m, f, s in sorted(worst, reverse=True)[:8]:
 }
 
 echo "=== unit test (new)"
-(cd "$REPO/test" && PYTHONPATH="$WORK/pkg_new" $PY tnatgrid.py > "$WORK/tnatgrid.log" 2>&1) \
-    && echo "tnatgrid.py: passed" || echo "tnatgrid.py: FAILED (see $WORK/tnatgrid.log)"
+PYTHONPATH="$WORK/pkg_new" "$PYTEST" -p no:cacheprovider "$REPO/test/test_natgrid.py" \
+    > "$WORK/test_natgrid.log" 2>&1 \
+    && echo "test_natgrid.py: passed" || echo "test_natgrid.py: FAILED (see $WORK/test_natgrid.log)"
 
-echo "=== test/tbdsf_process_image.py"
+echo "=== test/test_process_image.py"
 for v in $VERSIONS; do
-    rm -rf "$WORK/test_$v"
-    mkdir "$WORK/test_$v"
-    cp -r "$REPO"/test/{tbdsf_process_image.py,compare_outputs.py,tbdsf_process_image.in,tbdsf_process_image.in_fits,reference_outputs} "$WORK/test_$v/"
-    (cd "$WORK/test_$v" && PYTHONPATH="$WORK/pkg_$v" $PY tbdsf_process_image.py > run.log 2>&1) \
+    "$HERE/../run_test_process_image.sh" "$WORK/pkg_$v" "$WORK/test_$v" \
         && status=passed || status="FAILED (see $WORK/test_$v/run.log)"
     echo "$v: $status"
 done
 echo "  new vs fix:"
-compare "$WORK/test_fix/tbdsf_process_image.in_fits_pybdsf" "$WORK/test_new/tbdsf_process_image.in_fits_pybdsf"
+compare "$WORK/test_fix/test_process_image_pybdsf" "$WORK/test_new/test_process_image_pybdsf"
 
 echo "=== run_pybdsf.py"
 for i in $(seq "$REPS"); do

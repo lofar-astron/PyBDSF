@@ -3,7 +3,7 @@ name: Build and test PyBDSF
 on:
   pull_request:
   push:
-    branches: ["master"]
+    branches: ["master", "pure-python-implementation"]
 
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
     - name: Test PyBDSF
       run: |
         pytest --cov --cov-report=term --cov-report=xml \
-          --outdir "$RUNNER_TEMP/test-outputs" --rtol 0.03
+          --outdir "$RUNNER_TEMP/test-outputs"
 
     - name: Add coverage report to the job summary
       id: coverage
@@ -54,7 +54,12 @@ jobs:
   # branch `badges`, which is rewritten as a single commit every time.
   coverage-badge:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    # master gets this job only when pure-python-implementation is merged into
+    # it; until then, the badge shows the coverage of pure-python-implementation
+    if: >-
+      github.event_name == 'push' &&
+      (github.ref == 'refs/heads/master' ||
+       github.ref == 'refs/heads/pure-python-implementation')
     runs-on: ubuntu-latest
     permissions:
       contents: write
