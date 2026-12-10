@@ -1300,48 +1300,69 @@ def check_1pixcontacts(open):
 
     return open
 
+
 def assign_leftovers(mask, open, nisl, labels):
     """
-    Given isl and the image of the mask after opening (open) and the number of new independent islands n,
-    connect up the left over pixels to the new islands if they connect to only one island and not more.
-    Assign the remaining to an island. We need to assign the leftout pixels to either of many sub islands.
-    Easiest is to assign to the sub island with least size.
+    Assign leftover pixels to opened sub-islands.
+
+    Leftover pixels are unmasked pixels that the opening removed. Each
+    connected group of them is added to the sub-island it touches; if it
+    touches more than one, it is added to the smallest of those.
+
+    Parameters:
+    mask: boolean array, True for masked pixels (not modified)
+    open: boolean array, the opened (unmasked) pixels
+    nisl: number of sub-islands in labels
+    labels: label image of open; modified in place
+
+    Returns:
+    (labels, mask), where mask is a copy of the input mask. If a group of
+    leftover pixels touches no sub-island, labels is None, meaning that
+    the island should not be split; labels may then already be partly
+    modified.
     """
     import scipy.ndimage as nd
-    import numpy as N
-    from copy import deepcopy as cp
 
+    mask = N.asarray(mask, dtype=bool).copy()
     n, m = mask.shape
-    leftout = ~mask ^ open
-
-    connectivity = nd.generate_binary_structure(2,2)
+    leftout = (~mask) & (~open)
+    connectivity = nd.generate_binary_structure(2, 2)
     mlabels, count = nd.label(leftout, connectivity)
-    npix = [len(N.where(labels==b)[0]) for b in range(1,nisl+1)]
+    npix = [N.count_nonzero(labels == b) for b in range(1, nisl + 1)]
 
     for i_subisl in range(count):
-        c_list = []    # is list of all bordering pixels of the sub island
-        ii = i_subisl+1
-        coords = N.transpose(N.where(mlabels==ii))  # the coordinates of island i of left-out pixels
+        ii = i_subisl + 1
+        coords = N.transpose(N.where(mlabels == ii))
+
+        c_list = []
         for co in coords:
-            co8 = [[x,y] for x in range(co[0]-1,co[0]+2) for y in range(co[1]-1,co[1]+2) if x >=0 and y >=0 and x <n and y<m]
+            co8 = [
+                [x, y]
+                for x in range(co[0]-1, co[0]+2)
+                for y in range(co[1]-1, co[1]+2)
+                if 0 <= x < n and 0 <= y < m
+            ]
+
             c_list.extend([tuple(cc) for cc in co8 if mlabels[tuple(cc)] == 0])
-        c_list = list(set(c_list))     # to avoid duplicates
+
+        c_list = list(set(c_list))
         vals = N.array([labels[c] for c in c_list])
         belongs = list(set(vals[N.nonzero(vals)]))
+
         if len(belongs) == 0:
-            # No suitable islands found => mask pixels
-            for cc in coords:
-                mask = (mlabels == ii)
-#             mask[cc] = True
-                return None, mask
+            # At least one leftover component cannot be assigned.
+            # Do not split this island.
+            return None, mask
+
         if len(belongs) == 1:
-            for cc in coords:
-                labels[tuple(cc)] = belongs[0]
-        else:                             # get the border pixels of the islands
+            addto = belongs[0]
+        else:
+            # Assign to the smallest neighbouring sub-island
             nn = [npix[b-1] for b in belongs]
             addto = belongs[N.argmin(nn)]
-            for cc in coords:
-                labels[tuple(cc)] = addto
+
+        for cc in coords:
+            labels[tuple(cc)] = addto
 
     return labels, mask
 
