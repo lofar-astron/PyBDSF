@@ -1305,9 +1305,21 @@ def assign_leftovers(mask, open, nisl, labels):
     """
     Assign leftover pixels to opened sub-islands.
 
-    If a leftover component does not touch any opened sub-island,
-    return None to indicate that the island should not be split.
-    The input mask is never modified.
+    Leftover pixels are unmasked pixels that the opening removed. Each
+    connected group of them is added to the sub-island it touches; if it
+    touches more than one, it is added to the smallest of those.
+
+    Parameters:
+    mask: boolean array, True for masked pixels (not modified)
+    open: boolean array, the opened (unmasked) pixels
+    nisl: number of sub-islands in labels
+    labels: label image of open; modified in place
+
+    Returns:
+    (labels, mask), where mask is a copy of the input mask. If a group of
+    leftover pixels touches no sub-island, labels is None, meaning that
+    the island should not be split; labels may then already be partly
+    modified.
     """
     import scipy.ndimage as nd
 
@@ -1316,7 +1328,7 @@ def assign_leftovers(mask, open, nisl, labels):
     leftout = (~mask) & (~open)
     connectivity = nd.generate_binary_structure(2, 2)
     mlabels, count = nd.label(leftout, connectivity)
-    npix = [N.count_nonzero(labels == b)for b in range(1, nisl + 1)]
+    npix = [N.count_nonzero(labels == b) for b in range(1, nisl + 1)]
 
     for i_subisl in range(count):
         ii = i_subisl + 1
@@ -1331,7 +1343,7 @@ def assign_leftovers(mask, open, nisl, labels):
                 if 0 <= x < n and 0 <= y < m
             ]
 
-            c_list.extend([tuple(cc) for cc in co8 if mlabels[tuple(cc)] == 0 ])
+            c_list.extend([tuple(cc) for cc in co8 if mlabels[tuple(cc)] == 0])
 
         c_list = list(set(c_list))
         vals = N.array([labels[c] for c in c_list])
@@ -1353,6 +1365,7 @@ def assign_leftovers(mask, open, nisl, labels):
             labels[tuple(cc)] = addto
 
     return labels, mask
+
 
 def _float_approx_equal(x, y, tol=1e-18, rel=1e-7):
     if tol is rel is None:
