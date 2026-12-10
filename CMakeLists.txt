@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.18)
 project(PyBDSF C CXX Fortran)
 
 find_package(PythonExtensions REQUIRED)
-find_package(Python COMPONENTS Interpreter Development.Module REQUIRED)
+find_package(Python COMPONENTS Interpreter Development.Module NumPy REQUIRED)
 find_package(F2PY REQUIRED)
 find_package(Boost COMPONENTS python numpy REQUIRED)
 
@@ -109,7 +109,6 @@ set(CBDSM_SRC
     src/c++/MGFunction1.cc
     src/c++/MGFunction2.cc
     src/c++/cbdsm_main.cc
-    src/c++/stat.cc
     src/c++/num_util/num_util.cpp
 )
 add_library(_cbdsm MODULE ${CBDSM_SRC})

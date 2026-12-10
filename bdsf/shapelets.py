@@ -23,11 +23,10 @@ def decompose_shapelets(image, mask, basis, beta, centre, nmax, mode):
     Bset=N.zeros((ordermax, ordermax, image.shape[0], image.shape[1]), dtype=N.float32)
     cf = N.zeros((ordermax,ordermax)) # coefficient matrix, will fill up only lower triangular part.
     index = [(i,j) for i in range(ordermax) for j in range(ordermax-i)]  # i=0->nmax, j=0-nmax-i
+    m = N.logical_not(mask)
     for coord in index:
         B = shapelet_image(basis, beta, centre, hc, coord[0], coord[1], image.shape)
         if mode == 'fit': Bset[coord[0] , coord[1], ::] = B
-        m = N.copy(mask)
-        for i, v in N.ndenumerate(mask): m[i] = not v
         cf[coord] = N.sum(image*B*m)
 
     if mode == 'fit':
@@ -47,13 +46,13 @@ def fit_shapeletbasis(image, mask, cf0, Bset):
     ma = N.where(~mask.flatten())
 
     cfshape = cf0.shape
-    res=lambda p, image, Bset, cfshape, mask_flat : (image.flatten()-func.shapeletfit(p, Bset, cfshape))[ma]
+    res = lambda p, image, Bset, cfshape, _ : (image.flatten()-func.shapeletfit(p, Bset, cfshape))[ma]
 
-    if len(ma) <= 5:
+    if len(ma[0]) <= cf0.size:
         # Not enough degrees of freedom
         cf = cf0
     else:
-        (cf, flag)=leastsq(res, cf0.flatten(), args=(image, Bset, cfshape, ma))
+        (cf, _) = leastsq(res, cf0.flatten(), args=(image, Bset, cfshape, ma))
         cf = cf.reshape(cfshape)
 
     return cf
@@ -64,7 +63,7 @@ def reconstruct_shapelets(size, mask, basis, beta, centre, nmax, cf):
     rimage = N.zeros(size, dtype=N.float32)
     hc = shapelet_coeff(nmax, basis)
 
-    index = [(i,j) for i in range(nmax) for j in range(nmax-i)]
+    index = [(i, j) for i in range(nmax + 1) for j in range(nmax + 1 - i)]
     for coord in index:
         B = shapelet_image(basis, beta, centre, hc, coord[0], coord[1], size)
         rimage += B*cf[coord]
@@ -111,11 +110,11 @@ def shape_findcen(image, mask, basis, beta, nmax, beam_pix): # + check_cen_shape
     non-gaussian cases. """
     from . import functions as func
 
+    if nmax == 0:
+        return func.moment(image, mask)[1]
+
     hc = shapelet_coeff(nmax, basis)
-
-    msk=N.zeros(mask.shape, dtype=bool)
-    for i, v in N.ndenumerate(mask): msk[i] = not v
-
+    msk = N.logical_not(mask)
     n,m = image.shape
     cf12 = N.zeros(image.shape, dtype=N.float32)
     cf21 = N.zeros(image.shape, dtype=N.float32)
@@ -353,15 +352,17 @@ def shapelet_coeff(nmax=20,basis='cartesian'):
     hc=N.zeros([order,order])
     hnm1=N.zeros(order); hn=N.zeros(order)
 
-    hnm1[0]=1.0; hn[0]=0.0; hn[1]=2.0
+    hnm1[0]=1.0
     hc[0]=hnm1
-    hc[1]=hn
-    for ind in range(3,order+1):
-        n=ind-2
-        hnp1=-2.0*n*hnm1
-        hnp1[1:] += 2.0*hn[:order-1]
-        hc[ind-1]=hnp1
-        hnm1=hn
-        hn=hnp1
+    if order > 1:
+        hn[0]=0.0; hn[1]=2.0
+        hc[1]=hn
+        for ind in range(3,order+1):
+            n=ind-2
+            hnp1=-2.0*n*hnm1
+            hnp1[1:] += 2.0*hn[:order-1]
+            hc[ind-1]=hnp1
+            hnm1=hn
+            hn=hnp1
 
     return hc
