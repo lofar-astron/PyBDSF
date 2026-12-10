@@ -943,7 +943,6 @@ class Op_rmsimage(Op):
             frac = n_unreliable / n_valid_box
             log = mylog.warning if frac > 0.05 else mylog.info
             scale_txt = f"{scale_label}, " if scale_label else ""
-
             log('rms/mean map (%sbox %d, step %d): %d of %d boxes containing unmasked pixels (%.1f%%) '
                 'have a less reliable estimate: %d with 6-20 unmasked pixels (median/MAD, '
                 'no small-sample correction), %d with 6-20 unmasked pixels (np.nanstd fallback '
@@ -951,6 +950,13 @@ class Op_rmsimage(Op):
                 'zero variance; filled from neighbouring boxes). %d fully masked boxes are not counted.',
                 scale_txt, BS, SS, n_unreliable, n_valid_box, 100.0 * frac,
                 n_mad, n_std, n_no_estimate, n_msk)
+        else:
+            scale_txt = f"{scale_label}, " if scale_label else ""
+            mylog.info(
+                'rms/mean map (%sbox %d, step %d): all %d boxes containing '
+                'unmasked pixels used the standard clipped statistics (bstat); '
+                'no fallback estimators were needed. %d fully masked boxes are not counted.',
+                scale_txt, BS, SS, n_valid_box, n_msk)
 
         internal = tuple(coords[:n_internal].T)
         mean_map[internal] = cm[:n_internal]
