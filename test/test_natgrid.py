@@ -8,6 +8,7 @@ the interpolant is continuous; these properties are tested as well.
 import os
 
 import numpy as np
+import pytest
 
 from bdsf import natgrid as ng
 
@@ -189,13 +190,9 @@ def test_noncontiguous():
 def test_errors():
     """Invalid input raises ValueError."""
     xo = yo = np.arange(0.0, 10.0)
-    for name, args in (('too few points', ([1.0, 2, 3], [1.0, 5, 2], [1.0, 2, 3], xo, yo)),
-                       ('duplicate points', ([1.0, 2, 3, 2], [1.0, 5, 2, 5], [1.0, 2, 3, 4], xo, yo)),
-                       ('non-monotonic grid', ([1.0, 2, 3, 7], [1.0, 5, 2, 8], [1.0, 2, 3, 4], [0.0, 2, 1], yo)),
-                       ('mismatched lengths', ([1.0, 2, 3, 7], [1.0, 5, 2, 8], [1.0, 2, 3], xo, yo))):
-        try:
+    for args in (([1.0, 2, 3], [1.0, 5, 2], [1.0, 2, 3], xo, yo),  # too few points
+                 ([1.0, 2, 3, 2], [1.0, 5, 2, 5], [1.0, 2, 3, 4], xo, yo),  # duplicate points
+                 ([1.0, 2, 3, 7], [1.0, 5, 2, 8], [1.0, 2, 3, 4], [0.0, 2, 1], yo),  # non-monotonic grid
+                 ([1.0, 2, 3, 7], [1.0, 5, 2, 8], [1.0, 2, 3], xo, yo)):  # mismatched lengths
+        with pytest.raises(ValueError):
             ng.natgrid(*args)
-            ok = False
-        except ValueError:
-            ok = True
-        check('error: ' + name, ok)

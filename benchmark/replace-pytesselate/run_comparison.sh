@@ -6,10 +6,10 @@
 #
 # Steps:
 #   1. Build overlay packages: pkg_orig (baseline) and pkg_new (working tree),
-#      using ../rmsimage-optimization/setup_overlays.sh. The installed
+#      using ../setup_overlays.sh. The installed
 #      package in venv must still contain `_pytesselate`.
-#   2. Run test/ttessellate.py with the new version
-#   3. Run test/tbdsf_process_image.py with both versions, and check that all
+#   2. Run test/test_tessellate.py with the new version
+#   3. Run test/test_process_image.py with both versions, and check that all
 #      FITS outputs are identical
 #   4. Run run_psf_vary.py on NGC6048 with both versions, for the simple
 #      (psf_itess_method=0) and the roundness (1) tessellation, and check
@@ -26,30 +26,29 @@ REV=${2:-master}
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(git -C "$HERE" rev-parse --show-toplevel)
 PY=$REPO/venv/bin/python
+PYTEST=$REPO/venv/bin/pytest
 FITS=$REPO/benchmark/NGC6048_9-MFS-image.fits
 
-"$HERE/../rmsimage-optimization/setup_overlays.sh" "$WORK" "$REV"
+"$HERE/../setup_overlays.sh" "$WORK" "$REV"
 
 # Names of the steps that failed
 FAILED=()
 
-echo "=== test/ttessellate.py (new)"
-(cd "$REPO/test" && PYTHONPATH="$WORK/pkg_new" $PY ttessellate.py) || FAILED+=("ttessellate.py")
+echo "=== test/test_tessellate.py (new)"
+PYTHONPATH="$WORK/pkg_new" "$PYTEST" -p no:cacheprovider "$REPO/test/test_tessellate.py" \
+    || FAILED+=("test_tessellate.py")
 
-echo "=== test/tbdsf_process_image.py"
+echo "=== test/test_process_image.py"
 for v in orig new; do
-    rm -rf "$WORK/test_$v"
-    mkdir "$WORK/test_$v"
-    cp -r "$REPO"/test/{tbdsf_process_image.py,compare_outputs.py,tbdsf_process_image.in,tbdsf_process_image.in_fits,reference_outputs} "$WORK/test_$v/"
-    if (cd "$WORK/test_$v" && PYTHONPATH="$WORK/pkg_$v" $PY tbdsf_process_image.py > run.log 2>&1); then
+    if "$HERE/../run_test_process_image.sh" "$WORK/pkg_$v" "$WORK/test_$v"; then
         echo "$v: test passed"
     else
         echo "$v: test FAILED (see $WORK/test_$v/run.log)"
-        FAILED+=("tbdsf_process_image.py ($v)")
+        FAILED+=("test_process_image.py ($v)")
     fi
 done
 PYTHONPATH="$WORK/pkg_new" $PY "$HERE/compare_fits.py" \
-    "$WORK/test_orig/tbdsf_process_image.in_fits_pybdsf" "$WORK/test_new/tbdsf_process_image.in_fits_pybdsf" \
+    "$WORK/test_orig/test_process_image_pybdsf" "$WORK/test_new/test_process_image_pybdsf" \
     || FAILED+=("test image outputs")
 
 echo "=== run_psf_vary.py (NGC6048)"
