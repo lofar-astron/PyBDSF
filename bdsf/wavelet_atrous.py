@@ -70,7 +70,7 @@ class Op_wavelet_atrous(Op):
             if lpf not in ['b3', 'tr']:
                 lpf = 'b3'
             jmax = img.opts.atrous_jmax
-            l = len(filter[lpf]['vec'])             # 1st 3 is arbit and 2nd 3 is whats expected for a-trous
+            l = len(filter[lpf]['vec'])             # length of the low-pass filter kernel
             if jmax < 1 or jmax > 15:                   # determine jmax
                 # Check if largest island size is
                 # smaller than 1/3 of image size. If so, use it to determine jmax.
@@ -83,9 +83,14 @@ class Op_wavelet_atrous(Op):
                     min_size = min(max_isl_shape) * 4.0
                 else:
                     min_size = min(resid.shape)
-                jmax = floor(log((min_size - l) / (l - 1) + 1) / log(2.0) + 1.0) + 1
-                if min_size * 0.55 <= (l + (l - 1) * (2 ** (jmax) - 1)):
-                    jmax = jmax - 1
+                if min_size <= l:
+                    # Too small for the formula below (it would give jmax < 1 or a
+                    # math domain error); use a single scale.
+                    jmax = 1
+                else:
+                    jmax = floor(log((min_size - l) / (l - 1) + 1) / log(2.0) + 1.0) + 1
+                    if min_size * 0.55 <= (l + (l - 1) * (2 ** (jmax) - 1)):
+                        jmax = jmax - 1
             img.wavelet_lpf = lpf
             img.wavelet_jmax = jmax
             mylog.info("Using " + filter[lpf]['name'] + ' filter with J_max = ' + str(jmax))
