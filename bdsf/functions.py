@@ -1497,6 +1497,10 @@ def ch0_aperture_flux(img, posn_pix, aperture_pix):
 
     mean = img.mean_arr
     rms = img.rms_arr
+    if xhi <= xlo or yhi <= ylo:
+        # Aperture lies entirely outside the image. Without this check, a
+        # negative upper bound would make the slices below wrap around.
+        return [0.0, 0.0]
     aper_im = ch0[int(xlo):int(xhi), int(ylo):int(yhi)] - mean[int(xlo):int(xhi), int(ylo):int(yhi)]
     aper_rms = rms[int(xlo):int(xhi), int(ylo):int(yhi)]
     posn_pix_new = [int(posn_pix[0])-xlo, int(posn_pix[1])-ylo]
@@ -1549,6 +1553,9 @@ def make_src_mask(mask_size, posn_pix, aperture_pix):
         yhi = ysize
 
     mask = N.zeros((xsize, ysize), dtype=int)
+    if xhi <= xlo or yhi <= ylo:
+        # Aperture lies entirely outside the image
+        return mask
     posn_pix_new = [posn_pix[0]-xlo, posn_pix[1]-ylo]
     submask_xsize = xhi - xlo
     submask_ysize = yhi - ylo

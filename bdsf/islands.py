@@ -259,10 +259,9 @@ class Op_islands(Op):
                 aper_mask = labels.astype(bool)
             if img.minpix_isl <= aper_mask.sum() <= img.maxpix_isl:
                 labels[aper_mask] = idx
-                s = [slice(max(0, isl_posn_pix[0] - isl_radius_pix - 1),
-                     min(image.shape[0], isl_posn_pix[0] + isl_radius_pix + 1)),
-                     slice(max(0, isl_posn_pix[1] - isl_radius_pix - 1),
-                     min(image.shape[1], isl_posn_pix[1] + isl_radius_pix + 1))]
+                # Use the bounding box of the island pixels, as is done for
+                # detected islands, so that the box matches the mask exactly
+                s = list(nd.find_objects(aper_mask.astype(int))[0])
                 isl = Island(image, mask, mean, rms, labels, s, idx, img.pixel_beamarea())
                 res.append(isl)
             else:
