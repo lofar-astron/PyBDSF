@@ -471,7 +471,7 @@ class Op_rmsimage(Op):
                                   '(%.2e, %.2e) Jy/beam' % (rms_min, rms_max))
 
             if img.mean_map_type != 'map':
-                if opts.mean_map == 'zero':
+                if opts.mean_map == 'zero' or img.mean_map_type == 'zero':
                     val = 0.0
                 else:
                     val = cmeans[ipol]
@@ -573,7 +573,7 @@ class Op_rmsimage(Op):
             img.mean_map_type = 'map'
             mylogger.userinfo(mylog, 'Variation in mean image significant')
         else:
-            if img.confused:
+            if img.confused and not img._pi:
                 img.mean_map_type = 'zero'
             else:
                 img.mean_map_type = 'const'
