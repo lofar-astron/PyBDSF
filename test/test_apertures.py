@@ -1,8 +1,12 @@
 """Unit checks for aperture masks and fluxes near and beyond the image edges."""
+from types import SimpleNamespace
+
 import numpy as N
 import pytest
 
+import bdsf.functions
 from bdsf.functions import ch0_aperture_flux, make_src_mask
+from bdsf.islands import Op_islands
 
 
 class FakeImage:
@@ -30,7 +34,12 @@ def test_make_src_mask_outside(posn):
 
 
 @pytest.mark.parametrize("posn", OUTSIDE)
-def test_ch0_aperture_flux_outside(posn):
+def test_ch0_aperture_flux_outside(posn, monkeypatch):
+    # aperture_flux would also return zero for an empty aperture, so make it
+    # fail to check that ch0_aperture_flux returns before calling it.
+    def fail(*args, **kwargs):
+        raise AssertionError("aperture_flux called for an off-image aperture")
+    monkeypatch.setattr(bdsf.functions, "aperture_flux", fail)
     assert ch0_aperture_flux(FakeImage(), posn, 5.0) == [0.0, 0.0]
 
 
@@ -44,3 +53,31 @@ def test_partially_outside():
 
     flux, _ = ch0_aperture_flux(FakeImage(), posn, radius)
     assert flux == pytest.approx(expected.sum())
+
+
+def test_coords_to_isl_bbox():
+    # Fractional source position: the island bounding box must be the integer
+    # bounding box of the aperture pixels, expanded by one pixel in Island.
+    shape, posn, radius = (50, 60), (20.4, 30.7), 5.0
+    img = FakeImage(shape)
+    img.log = ""
+    img.masked = False
+    img.mask_arr = None
+    img.minpix_isl = 6
+    img.maxpix_isl = N.inf
+    img.sky2pix = lambda coord: posn
+    opts = SimpleNamespace(src_ra_dec=[(0.0, 0.0)], src_radius_pix=radius)
+
+    isls = Op_islands().coords_to_isl(img, opts)
+    assert len(isls) == 1
+    isl = isls[0]
+
+    x, y = N.mgrid[0:shape[0], 0:shape[1]]
+    expected = (x - posn[0])**2 + (y - posn[1])**2 <= radius**2
+    xs, ys = N.nonzero(expected)
+    tight = [slice(xs.min(), xs.max() + 1), slice(ys.min(), ys.max() + 1)]
+    assert isl.oldbbox == tight
+    assert isl.bbox == [slice(s.start - 1, s.stop + 1) for s in tight]
+    assert all(isinstance(v, int) for s in isl.bbox for v in (s.start, s.stop))
+    assert isl.size_active == expected.sum()
+    assert N.array_equal(~isl.mask_active, expected[tuple(isl.bbox)])
