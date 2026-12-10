@@ -53,34 +53,34 @@ class Op_outlist(Op):
     def write_lsm(self, img, dir):
         """ Writes the gaussian list as an SAGECAL file"""
         fname = dir + img.imagename + '.lsm'
-        write_lsm_gaul(img, filename=fname, sort_by='indx',
+        write_lsm_gaul(img, filename=fname, sort_by='index',
                        clobber=True,
                        incl_empty=img.opts.incl_empty)
 
     def write_gaul(self, img, dir):
         """ Writes the gaussian list as an ASCII file"""
         fname = dir + img.imagename + '.gaul'
-        write_ascii_list(img, filename=fname, sort_by='indx',
+        write_ascii_list(img, filename=fname, sort_by='index',
                          clobber=True, objtype='gaul',
                          incl_empty=img.opts.incl_empty)
 
     def write_srl(self, img, dir):
         """ Writes the source list as an ASCII file"""
         fname = dir + img.imagename + '.srl'
-        write_ascii_list(img, filename=fname, sort_by='indx',
+        write_ascii_list(img, filename=fname, sort_by='index',
                          clobber=True, objtype='srl',
                          incl_empty=img.opts.incl_empty)
 
     def write_aips(self, img, dir):
         """ Writes the gaussian list an AIPS STAR file"""
         fname = dir + img.imagename + '.star'
-        write_star(img, filename=fname, sort_by='indx',
+        write_star(img, filename=fname, sort_by='index',
                    clobber=True)
 
     def write_kvis(self, img, dir):
         """ Writes the gaussian list as a kvis file"""
         fname = dir + img.imagename + '.kvis.ann'
-        write_kvis_ann(img, filename=fname, sort_by='indx',
+        write_kvis_ann(img, filename=fname, sort_by='index',
                        clobber=True)
 
     def write_ds9(self, img, dir, objtype='gaul'):
@@ -93,21 +93,21 @@ class Op_outlist(Op):
     def write_gaul_FITS(self, img, dir):
         """ Writes the gaussian list as FITS binary table"""
         fname = dir + img.imagename+'.gaul.FITS'
-        write_fits_list(img, filename=fname, sort_by='indx',
+        write_fits_list(img, filename=fname, sort_by='index',
                         clobber=True, objtype='gaul',
                         incl_empty=img.opts.incl_empty,)
 
     def write_srl_FITS(self, img, dir):
         """ Writes the source list as FITS binary table"""
         fname = dir + img.imagename+'.srl.FITS'
-        write_fits_list(img, filename=fname, sort_by='indx',
+        write_fits_list(img, filename=fname, sort_by='index',
                         clobber=True, objtype='srl',
                         incl_empty=img.opts.incl_empty, incl_chan=img.opts.incl_chan)
 
     def write_shap_FITS(self, img, dir):
         """ Writes the shapelet list as a FITS file"""
         fname = dir + img.imagename + '.shap.FITS'
-        write_fits_list(img, filename=fname, sort_by='indx',
+        write_fits_list(img, filename=fname, sort_by='index',
                         clobber=True, objtype='shap')
 
     def write_opts(self, img, dir):
@@ -303,7 +303,7 @@ def write_ds9_list(img, filename=None, srcroot=None, deconvolve=False,
     return filename
 
 
-def write_ascii_list(img, filename=None, sort_by='indx', format='ascii',
+def write_ascii_list(img, filename=None, sort_by='index', format='ascii',
                      incl_chan=False, incl_empty=False, clobber=False, objtype='gaul'):
     """Writes Gaussian list to an ASCII file"""
     from . import mylogger
@@ -399,8 +399,12 @@ def write_fits_list(img, filename=None, sort_by='index', objtype='gaul',
                                                               nmax=nmax, nchan=img.nchan)
     out_list = make_fits_list(img, outl, objtype=objtype, nmax=nmax, incl_empty=incl_empty, incl_chan=incl_chan)
     col_list = []
-    for ind, col in enumerate(out_list):
-        list1 = pyfits.Column(name=cnames[ind], format=cformats[ind],
+    for ind, _ in enumerate(out_list):
+        col_fmt = cformats[ind]
+        if col_fmt == 'A':
+            maxlen = max(1, max(len(str(s)) for s in out_list[ind]))
+            col_fmt = '%iA' % (maxlen,)
+        list1 = pyfits.Column(name=cnames[ind], format=col_fmt,
                               unit=cunits[ind], array=N.array(out_list[ind]))
         col_list.append(list1)
     if len(col_list) == 0:
@@ -437,7 +441,7 @@ def write_fits_list(img, filename=None, sort_by='index', objtype='gaul',
     return filename
 
 
-def write_kvis_ann(img, filename=None, sort_by='indx',
+def write_kvis_ann(img, filename=None, sort_by='index',
                    clobber=False):
     from . import mylogger
     import os
@@ -470,7 +474,7 @@ def write_kvis_ann(img, filename=None, sort_by='indx',
     return filename
 
 
-def write_star(img, filename=None, sort_by='indx',
+def write_star(img, filename=None, sort_by='index',
                clobber=False):
     from . import mylogger
     import os
@@ -483,7 +487,7 @@ def write_star(img, filename=None, sort_by='indx',
     f = open(filename, 'w')
     mylog.info('Writing '+filename)
 
-    outl, outn, patl = list_and_sort_gaussians(img, patch=None, sort_by=sort_by)
+    outl, _, _ = list_and_sort_gaussians(img, patch=None, sort_by=sort_by)
 
     for g in outl[0]:
         A = g.peak_flux
@@ -693,9 +697,9 @@ def make_ds9_str(img, glist, gnames, deconvolve=False, objtype='gaul', incl_empt
             # ds9 does not correct for postion-dependent angle or pixel scale
             # for region files, so we must use the uncorrected values
             if deconvolve:
-                deconv = g.deconv_size_sky_uncorr
+                deconv = list(g.deconv_size_sky_uncorr)
             else:
-                deconv = g.size_sky_uncorr
+                deconv = list(g.size_sky_uncorr)
             if deconv[0] == 0.0 and deconv[1] == 0.0:
                 deconv[2] = 0.0
                 region = 'point(' + str(ra) + ',' + str(dec) + \
@@ -820,8 +824,11 @@ def write_islands(img):
 
     if img.j == 0:
         f = open(filename, 'w')
-        f.write('Wavelet# Island_id  bbox origin shape mask_active mask_noisy size_active mean rms max_value ngaul gresid_mean ' +
-                'gresid_rms resid_rms resid_mean nsource \n')
+        f.write(
+            'Wavelet# Island_id bbox_x0 bbox_x1 bbox_y0 bbox_y1 '
+            'origin_x origin_y shape_x shape_y mask_active mask_noisy '
+            'size_active mean rms max_value ngaul gresid_mean gresid_rms nsource\n'
+        )
     else:
         f = open(filename, 'a')
 
@@ -1033,7 +1040,7 @@ def make_output_columns(obj, fits=False, objtype='gaul', incl_spin=False,
                  'deconv_size_sky_uncorr', 'deconv_size_skyE_uncorr',
                  'total_flux_isl', 'total_flux_islE', 'rms',
                  'mean', 'gresid_rms', 'gresid_mean', 'wave_rms', 'wave_mean',
-                 'code']
+                 'code', 'isl_mod']
     elif objtype == 'srl':
         if incl_aper:
             infix = ['aperture_flux', 'aperture_fluxE']
@@ -1052,7 +1059,7 @@ def make_output_columns(obj, fits=False, objtype='gaul', incl_spin=False,
                  'deconv_size_sky_uncorr', 'deconv_size_skyE_uncorr',
                  'total_flux_isl', 'total_flux_islE',
                  'rms_isl', 'mean_isl', 'gresid_rms',
-                 'gresid_mean', 'code']
+                 'gresid_mean', 'code', 'isl_mod']
     elif objtype == 'shap':
         names = ['island_id', 'shapelet_posn_sky', 'shapelet_posn_skyE',
                  'shapelet_basis', 'shapelet_beta', 'shapelet_nmax', 'shapelet_cf']
@@ -1151,6 +1158,9 @@ def make_output_columns(obj, fits=False, objtype='gaul', incl_spin=False,
                         cnames.append(colname)
                         cunits.append(units)
                     else:
+                        if name == 'isl_mod' and not fits:
+                            # ASCII/CSV catalogs are whitespace/comma separated, so keep this column as one field
+                            val = '_'.join(str(val).replace(',', ';').split()) or '-'
                         cvals.append(val)
                         cnames.append(colname)
                         cunits.append(units)
