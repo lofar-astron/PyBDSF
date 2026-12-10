@@ -1482,24 +1482,19 @@ def ch0_aperture_flux(img, posn_pix, aperture_pix):
     # Make ch0 and rms subimages
     ch0 = img.ch0_arr
     shape = ch0.shape
-    xlo = int(posn_pix[0]) - int(aperture_pix) - 1
-    if xlo < 0:
-        xlo = 0
-    xhi = int(posn_pix[0]) + int(aperture_pix) + 1
-    if xhi > shape[0]:
-        xhi = shape[0]
-    ylo = int(posn_pix[1]) - int(aperture_pix) - 1
-    if ylo < 0:
-        ylo = 0
-    yhi = int(posn_pix[1]) + int(aperture_pix) + 1
-    if yhi > shape[1]:
-        yhi = shape[1]
+    xlo = max(0, int(N.floor(posn_pix[0] - aperture_pix)))
+    xhi = min(shape[0], int(N.ceil(posn_pix[0] + aperture_pix)) + 1)
+    ylo = max(0, int(N.floor(posn_pix[1] - aperture_pix)))
+    yhi = min(shape[1], int(N.ceil(posn_pix[1] + aperture_pix)) + 1)
 
     mean = img.mean_arr
     rms = img.rms_arr
     aper_im = ch0[int(xlo):int(xhi), int(ylo):int(yhi)] - mean[int(xlo):int(xhi), int(ylo):int(yhi)]
     aper_rms = rms[int(xlo):int(xhi), int(ylo):int(yhi)]
-    posn_pix_new = [int(posn_pix[0])-xlo, int(posn_pix[1])-ylo]
+    posn_pix_new = [
+        posn_pix[0] - xlo,
+        posn_pix[1] - ylo,
+    ]
     pixel_beamarea = img.pixel_beamarea()
     aper_flux = aperture_flux(aperture_pix, posn_pix_new, aper_im, aper_rms, pixel_beamarea)
     return aper_flux
@@ -1535,18 +1530,10 @@ def make_src_mask(mask_size, posn_pix, aperture_pix):
         return N.zeros((xsize, ysize), dtype=int)
 
     # Make subimages
-    xlo = int(posn_pix[0]-int(aperture_pix)-1)
-    if xlo < 0:
-        xlo = 0
-    xhi = int(posn_pix[0]+int(aperture_pix)+1)
-    if xhi > xsize:
-        xhi = xsize
-    ylo = int(posn_pix[1]-int(aperture_pix)-1)
-    if ylo < 0:
-        ylo = 0
-    yhi = int(posn_pix[1]+int(aperture_pix)+1)
-    if yhi > ysize:
-        yhi = ysize
+    xlo = max(0, int(N.floor(posn_pix[0] - aperture_pix)))
+    xhi = min(xsize, int(N.ceil(posn_pix[0] + aperture_pix)) + 1)
+    ylo = max(0, int(N.floor(posn_pix[1] - aperture_pix)))
+    yhi = min(ysize, int(N.ceil(posn_pix[1] + aperture_pix)) + 1)
 
     mask = N.zeros((xsize, ysize), dtype=int)
     posn_pix_new = [posn_pix[0]-xlo, posn_pix[1]-ylo]
