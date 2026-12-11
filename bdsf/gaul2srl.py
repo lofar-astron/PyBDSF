@@ -362,8 +362,7 @@ class Op_gaul2srl(Op):
         trc[0] = min(n - 1, maxx + (ssubimsize - 1) // 2); trc[1] = min(m - 1, maxy + (ssubimsize - 1) // 2)
         s_imsize = trc - blc + 1
 
-        p_ini = [maxv, (s_imsize[0]-1)/2.0*1.1, (s_imsize[1]-1)/2.0*1.1, bm_pix[0]/fwsig*1.3, \
-                 bm_pix[1]/fwsig*1.1, bm_pix[2]*2]
+        p_ini = [maxv, maxx-blc[0], maxy-blc[1], bm_pix[0]/fwsig*1.3, bm_pix[1]/fwsig*1.1, bm_pix[2]*2]
         data = subim_src[blc[0]:blc[0]+s_imsize[0], blc[1]:blc[1]+s_imsize[1]]
         smask = mask[blc[0]:blc[0]+s_imsize[0], blc[1]:blc[1]+s_imsize[1]]
         rmask = N.where(smask==isrc, False, True)
@@ -371,8 +370,7 @@ class Op_gaul2srl(Op):
 
         if N.sum(~rmask) >=6:
             para, _ = func.fit_gaus2d(data, p_ini, x_ax, y_ax, rmask)
-            if (0.0<para[1]<s_imsize[0]) and (0.0<para[2]<s_imsize[1]) and \
-              para[3]<s_imsize[0] and para[4]<s_imsize[1]:
+            if (0.0<=para[1]<s_imsize[0]) and (0.0<=para[2]<s_imsize[1]) and para[3]<s_imsize[0] and para[4]<s_imsize[1]:
                 maxpeak = para[0]
                 posn = para[1:3] + blc + delc
             else:
@@ -666,6 +664,7 @@ class Source(object):
         # Add attribute definitions needed for output
         self.source_id_def           = Int(doc="Source index", colname='Source_id')
         self.code_def                = String(doc='Source code S, C, or M', colname='S_Code')
+        self.isl_mod_def             = String(doc="Island resize info if fit succeeded after shrinking/expanding", colname='Isl_mod')
         self.total_flux_def          = Float(doc="Total flux density (Jy)", colname='Total_flux', units='Jy')
         self.total_fluxE_def         = Float(doc="Error in total flux density (Jy)", colname='E_Total_flux',
                                     units='Jy')
@@ -759,6 +758,12 @@ class Source(object):
         self.ngaus = ngaus
         self.island_id = island_id
         self.gaussians = gaussians
+        mods = []
+        for g in gaussians:
+            m = getattr(g, 'isl_mod', '')
+            if m and m not in mods:
+                mods.append(m)
+        self.isl_mod = '; '.join(mods)
         self.rms_isl = img.islands[island_id].rms
         self.mean_isl = img.islands[island_id].mean
         self.total_flux_isl = img.islands[island_id].total_flux

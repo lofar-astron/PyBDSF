@@ -399,8 +399,12 @@ def write_fits_list(img, filename=None, sort_by='index', objtype='gaul',
                                                               nmax=nmax, nchan=img.nchan)
     out_list = make_fits_list(img, outl, objtype=objtype, nmax=nmax, incl_empty=incl_empty, incl_chan=incl_chan)
     col_list = []
-    for ind, col in enumerate(out_list):
-        list1 = pyfits.Column(name=cnames[ind], format=cformats[ind],
+    for ind, _ in enumerate(out_list):
+        col_fmt = cformats[ind]
+        if col_fmt == 'A':
+            maxlen = max(1, max(len(str(s)) for s in out_list[ind]))
+            col_fmt = '%iA' % (maxlen,)
+        list1 = pyfits.Column(name=cnames[ind], format=col_fmt,
                               unit=cunits[ind], array=N.array(out_list[ind]))
         col_list.append(list1)
     if len(col_list) == 0:
@@ -1036,7 +1040,7 @@ def make_output_columns(obj, fits=False, objtype='gaul', incl_spin=False,
                  'deconv_size_sky_uncorr', 'deconv_size_skyE_uncorr',
                  'total_flux_isl', 'total_flux_islE', 'rms',
                  'mean', 'gresid_rms', 'gresid_mean', 'wave_rms', 'wave_mean',
-                 'code']
+                 'code', 'isl_mod']
     elif objtype == 'srl':
         if incl_aper:
             infix = ['aperture_flux', 'aperture_fluxE']
@@ -1055,7 +1059,7 @@ def make_output_columns(obj, fits=False, objtype='gaul', incl_spin=False,
                  'deconv_size_sky_uncorr', 'deconv_size_skyE_uncorr',
                  'total_flux_isl', 'total_flux_islE',
                  'rms_isl', 'mean_isl', 'gresid_rms',
-                 'gresid_mean', 'code']
+                 'gresid_mean', 'code', 'isl_mod']
     elif objtype == 'shap':
         names = ['island_id', 'shapelet_posn_sky', 'shapelet_posn_skyE',
                  'shapelet_basis', 'shapelet_beta', 'shapelet_nmax', 'shapelet_cf']
@@ -1154,6 +1158,9 @@ def make_output_columns(obj, fits=False, objtype='gaul', incl_spin=False,
                         cnames.append(colname)
                         cunits.append(units)
                     else:
+                        if name == 'isl_mod' and not fits:
+                            # ASCII/CSV catalogs are whitespace/comma separated, so keep this column as one field
+                            val = '_'.join(str(val).replace(',', ';').split()) or '-'
                         cvals.append(val)
                         cnames.append(colname)
                         cunits.append(units)
