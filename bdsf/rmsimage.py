@@ -1030,12 +1030,9 @@ class Op_rmsimage(Op):
     def fill_masked_regions(self, themap, map_name='map'):
         """Fill invalid regions using local medians from the original map."""
 
-        # Keep the original data unchanged during filling
         source_map = np.asarray(themap)
         filled_map = source_map.copy()
-
         valid_mask = np.isfinite(source_map)
-
         # If the entire map is invalid, use 1.0 everywhere
         if not np.any(valid_mask):
             mylog = mylogger.logging.getLogger("PyBDSF.RmsMean")
@@ -1046,26 +1043,75 @@ class Op_rmsimage(Op):
             )
             return np.full_like(source_map, 1.0)
 
-        # Determine missing cells before filling starts
-        masked_boxes = np.argwhere(~valid_mask)
-        max_radius = max(source_map.shape)
+        if np.all(valid_mask):
+            return filled_map
+
         nx, ny = source_map.shape
+        # Pixels reached by the expanding wavefront
+        reached = valid_mask.copy()
+        structure = np.ones((3, 3), dtype=bool)
+        # Expand the wavefront one ring at a time
+        for radius in range(1, max(nx, ny)):
+            expanded = ndimage.binary_dilation(reached, structure=structure)
+            frontier = expanded & ~reached
 
-        for x, y in masked_boxes:
-            # Expand the neighborhood until original valid data are found
-            for radius in range(1, max_radius + 1):
-                x1 = max(0, x - radius)
-                x2 = min(nx, x + radius + 1)
-                y1 = max(0, y - radius)
-                y2 = min(ny, y + radius + 1)
+            if not np.any(frontier):
+                break
 
-                # Always read from the original map, not the filled map
-                cutout = source_map[x1:x2, y1:y2]
-                goodcutout = cutout[np.isfinite(cutout)]
+            coords = np.argwhere(frontier)
+            # Coordinates of the square perimeter
+            edge = np.arange(-radius, radius + 1)
+            inner = np.arange(-radius + 1, radius)
 
-                if goodcutout.size > 0:
-                    filled_map[x, y] = np.median(goodcutout)
-                    break
+            dx = np.concatenate((
+                np.full(edge.size, -radius),
+                np.full(edge.size, radius),
+                inner,
+                inner
+            ))
+
+            dy = np.concatenate((
+                edge,
+                edge,
+                np.full(inner.size, -radius),
+                np.full(inner.size, radius)
+            ))
+
+            # Limit temporary memory consumption
+            chunk_size = max(1, 100_000 // dx.size)
+
+            for start in range(0, len(coords), chunk_size):
+                points = coords[start:start + chunk_size]
+                xx = points[:, 0, None] + dx[None, :]
+                yy = points[:, 1, None] + dy[None, :]
+
+                # Exclude coordinates outside the image
+                inside = (
+                    (xx >= 0) & (xx < nx) &
+                    (yy >= 0) & (yy < ny)
+                )
+
+                # Clip coordinates for safe indexing
+                xx = np.clip(xx, 0, nx - 1)
+                yy = np.clip(yy, 0, ny - 1)
+                # Keep only originally valid pixels
+                good = inside & valid_mask[xx, yy]
+                values = source_map[xx, yy].copy()
+                values[~good] = np.inf
+                # Sort valid values; invalid values are placed at the end
+                values.sort(axis=1)
+                counts = good.sum(axis=1)
+                rows = np.arange(len(points))
+                lower = values[rows, (counts - 1) // 2]
+                upper = values[rows, counts // 2]
+                medians = (lower + upper) * 0.5
+                filled_map[points[:, 0], points[:, 1]] = medians
+
+            # Mark the current ring as reached
+            reached |= frontier
+
+            if reached.all():
+                break
 
         return filled_map
 
