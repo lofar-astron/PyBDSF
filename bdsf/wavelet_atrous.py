@@ -11,7 +11,6 @@ from scipy.optimize import brentq
 from .const import fwsig
 from copy import deepcopy as cp
 from . import functions as func
-import gc
 import scipy.signal
 from .preprocess import Op_preprocess
 from .rmsimage import Op_rmsimage
@@ -76,7 +75,7 @@ class Op_wavelet_atrous(Op):
                 mylog.warning("Invalid atrous_lpf=%s. Expected 'b3' or 'tr'. Using 'b3' instead.", lpf)
                 lpf = 'b3'
             jmax = img.opts.atrous_jmax
-            l = len(filter[lpf]['vec'])             # 1st 3 is arbit and 2nd 3 is whats expected for a-trous
+            l = len(filter[lpf]['vec'])             # length of the low-pass filter kernel
 
             filter_vec = N.asarray(filter[lpf]['vec'], dtype=float)
             filter_x = N.arange(len(filter_vec)) - (len(filter_vec) - 1) / 2.0
@@ -100,9 +99,14 @@ class Op_wavelet_atrous(Op):
                     min_size = min(max_isl_shape) * 4.0
                 else:
                     min_size = min(resid.shape)
-                jmax = floor(log(((min_size // 3) * 3.0 - l) / (l - 1) + 1) / log(2.0) + 1.0) + 1
-                if min_size * 0.55 <= (l + (l - 1) * (2 ** (jmax) - 1)):
-                    jmax = jmax - 1
+                if min_size <= l:
+                    # Too small for the formula below (it would give jmax < 1 or a
+                    # math domain error); use a single scale.
+                    jmax = 1
+                else:
+                    jmax = floor(log((min_size - l) / (l - 1) + 1) / log(2.0) + 1.0) + 1
+                    if min_size * 0.55 <= (l + (l - 1) * (2 ** (jmax) - 1)):
+                        jmax = jmax - 1
                 if min_size < min(resid.shape):
                     mylog.info("Automatic j_max = %d is limited by the largest island (bounding box %d x %d pixels, "
                             "%d pixels in the island), not by the image size. Larger scales are not decomposed.",
@@ -252,7 +256,6 @@ class Op_wavelet_atrous(Op):
                     self.init_image_simple(wimg, img, w, '.atrous.' + suffix)
                     for op in wchain:
                         op(wimg)
-                        gc.collect()
                         if isinstance(op, Op_islands) and img.opts.atrous_orig_isl:
                             if wimg.nisl > 0:
 
