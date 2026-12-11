@@ -246,9 +246,10 @@ class Op_gausfit(Op):
             idx = isl.island_id
             gaul = gaus_list[idx][0]
             fgaul = gaus_list[idx][1]
+            gaul_mod = gaus_list[idx][2]
             dgaul = []
-            gaul = [Gaussian(img, par, idx, gidx)
-                    for (gidx, par) in enumerate(gaul)]
+            gaul = [Gaussian(img, par, idx, gidx, isl_mod=mod)
+                    for (gidx, (par, mod)) in enumerate(zip(gaul, gaul_mod))]
 
             if len(gaul) == 0:
                 # No good Gaussians were fit. In this case, make a dummy
@@ -279,6 +280,14 @@ class Op_gausfit(Op):
 
         gaussian_list = [g for isl in img.islands for g in isl.gaul]
         img.gaussians = gaussian_list
+
+        if any(g.isl_mod for g in img.gaussians):
+            mylogger.userinfo(
+                mylog,
+                "WARNING: One or more islands were resized before Gaussian fitting succeeded",
+                ("the effective sigma threshold may differ from the requested "
+                 f"{opts.thresh_isl:g} sigma; see column 'Isl_mod' in the output catalog")
+            )
 
         # Put in the serial number of the gaussians for the whole image
         n = 0
@@ -354,6 +363,7 @@ class Op_gausfit(Op):
                 n_subisl, sub_labels = tosplit[1], tosplit[2]
                 gaul = []
                 fgaul = []
+                gaul_mod = []
                 if opts.verbose_fitting:
                     print('SPLITTING ISLAND INTO ', n_subisl, ' PARTS FOR ISLAND ', isl.island_id)
                 for i_sub in range(n_subisl):
@@ -364,26 +374,27 @@ class Op_gausfit(Op):
                     _update_subisland_fit_stats(islcp, active_pixels, mean_map, rms_map)
                     size_subisl = islcp.size_active/img.pixel_beamarea()*2.0
                     if opts.peak_fit and size_subisl > peak_size:
-                        sgaul, sfgaul = self.fit_island_iteratively(img, islcp, iter_ngmax=iter_ngmax, opts=opts)
+                        sgaul, sfgaul, sgaul_mod = self.fit_island_iteratively(img, islcp, iter_ngmax=iter_ngmax, opts=opts)
                     else:
-                        sgaul, sfgaul = self.fit_island(islcp, opts, img)
+                        sgaul, sfgaul, sgaul_mod = self.fit_island(islcp, opts, img)
                     gaul = gaul + sgaul
                     fgaul = fgaul + sfgaul
+                    gaul_mod = gaul_mod + sgaul_mod
             else:
                 isl.islmean = 0.0
                 if opts.peak_fit and size > peak_size:
-                    gaul, fgaul = self.fit_island_iteratively(img, isl, iter_ngmax=iter_ngmax, opts=opts)
+                    gaul, fgaul, gaul_mod = self.fit_island_iteratively(img, isl, iter_ngmax=iter_ngmax, opts=opts)
                 else:
-                    gaul, fgaul = self.fit_island(isl, opts, img)
+                    gaul, fgaul, gaul_mod = self.fit_island(isl, opts, img)
 
         else:
             if opts.peak_fit and size > peak_size:
-                gaul, fgaul = self.fit_island_iteratively(img, isl, iter_ngmax=iter_ngmax, opts=opts)
+                gaul, fgaul, gaul_mod = self.fit_island_iteratively(img, isl, iter_ngmax=iter_ngmax, opts=opts)
             else:
-                gaul, fgaul = self.fit_island(isl, opts, img)
+                gaul, fgaul, gaul_mod = self.fit_island(isl, opts, img)
 
         # Return list of Gaussians
-        return [gaul, fgaul]
+        return [gaul, fgaul, gaul_mod]
 
     def fit_island(self, isl, opts, img, ngmax=None, ffimg=None, ini_gausfit=None):
         """Fit island with a set of 2D gaussians.
@@ -586,6 +597,10 @@ class Op_gausfit(Op):
                   'less reliable' % (isl.island_id, island_modified,
                                      isl.size_active, island_modified_npix))
         if not fitok or len(gaul) == 0:
+            # Moment analysis uses the original island mask, so any resize
+            # attempted above does not describe the returned Gaussian.
+            island_modified = None
+            island_modified_npix = None
             # If all else fails, try to use moment analysis
             if verbose:
                 print('All else has failed, trying moment analysis')
@@ -621,7 +636,12 @@ class Op_gausfit(Op):
         if verbose:
             print('Number of good Gaussians: %i' % (len(gaul),))
             print('Number of flagged Gaussians: %i' % (len(fgaul),))
-        return gaul, fgaul
+        if island_modified is not None and fitok and len(gaul) > 0:
+            isl_mod = '%s: %i -> %i pix' % (island_modified, isl.size_active, island_modified_npix)
+        else:
+            isl_mod = ''
+        gaul_mod = [isl_mod] * len(gaul)
+        return gaul, fgaul, gaul_mod
 
     def fit_island_iteratively(self, img, isl, iter_ngmax=5, opts=None):
         """Fits an island iteratively.
@@ -642,16 +662,19 @@ class Op_gausfit(Op):
             print('Iteratively fitting island ', isl.island_id)
         gaul = []
         fgaul = []
+        gaul_mod = []
         ffimg_tot = N.zeros(isl.shape, dtype=N.float32)
-        peak_val = N.max(isl.image - isl.islmean)
+        resid = isl.image - isl.islmean
+        peak_val = N.max(resid[~isl.mask_active])
         count = 0
         while peak_val >= thr:
             count += 1
             if opts.verbose_fitting:
                 print('Iteration %i' % count)
-            sgaul, sfgaul = self.fit_island(isl, opts, img, ffimg=ffimg_tot, ngmax=iter_ngmax, ini_gausfit='simple')
+            sgaul, sfgaul, sgaul_mod = self.fit_island(isl, opts, img, ffimg=ffimg_tot, ngmax=iter_ngmax, ini_gausfit='simple')
             gaul = gaul + sgaul
             fgaul = fgaul + sfgaul
+            gaul_mod = gaul_mod + sgaul_mod
 
             # Calculate residual image
             if len(sgaul) > 0:
@@ -672,7 +695,8 @@ class Op_gausfit(Op):
                     ffimg = func.gaussian_fcn(gcopy, x_ax, y_ax)
                     ffimg_tot[bbox] += ffimg
                 peak_val_prev = peak_val
-                peak_val = N.max(isl.image - isl.islmean - ffimg_tot)
+                resid = isl.image - isl.islmean - ffimg_tot
+                peak_val = N.max(resid[~isl.mask_active])
                 if func.approx_equal(peak_val, peak_val_prev):
                     break
             else:
@@ -682,12 +706,12 @@ class Op_gausfit(Op):
             if opts.verbose_fitting:
                 # Fitting iteratively did not work -- try normal fit
                 print('Iterative fitting failed for', isl.island_id)
-            gaul, fgaul = self.fit_island(isl, opts, img, ini_gausfit='default')
+            gaul, fgaul, gaul_mod = self.fit_island(isl, opts, img, ini_gausfit='default')
         else:
             if opts.verbose_fitting:
                 print('Iterative fitting succeeded for', isl.island_id)
 
-        return gaul, fgaul
+        return gaul, fgaul, gaul_mod
 
     def inigaus_fbdsm(self, isl, thr, beam, img):
         """ initial guess for gaussians like in fbdsm """
@@ -717,6 +741,7 @@ class Op_gausfit(Op):
             # So limit the total number of initial Gaussians, including those added during the CLEAN-like iterations.
             if len(inipeak) >= 25:
                 break
+
             _, stdnew, maxv, maxp, _, _ = func.arrstatmask(im1, mask)
             if stdnew > isl.rms and maxv >= thr and maxv >= 2.0*isl.rms:
                 domore = True
@@ -1160,6 +1185,7 @@ class Gaussian(object):
         cls.gaus_num_def = Int(doc="Serial number of the gaussian for the image", colname='Gaus_id')
         cls.island_id_def = Int(doc="Serial number of the island", colname='Isl_id')
         cls.flag_def = Int(doc="Flag associated with gaussian", colname='Flag')
+        cls.isl_mod_def = String(doc="Island resize info if fit succeeded after shrinking/expanding", colname='Isl_mod')
         cls.total_flux_def = Float(doc="Total flux density, Jy", colname='Total_flux', units='Jy')
         cls.total_fluxE_def = Float(doc="Total flux density error, Jy", colname='E_Total_flux',
                                     units='Jy')
@@ -1213,7 +1239,7 @@ class Gaussian(object):
         cls.specin_freq_def = List(Float(), doc="Frequency per channel, Hz", colname=['Freq'], units=['Hz'])
         cls._definitions_initialized = True
 
-    def __init__(self, img, gaussian, isl_idx, g_idx, flg=0):
+    def __init__(self, img, gaussian, isl_idx, g_idx, flg=0, isl_mod=''):
         """Initialize Gaussian object from fitting data
 
         Parameters:
@@ -1235,6 +1261,7 @@ class Gaussian(object):
         self.island_id = isl_idx
         self.jlevel = img.j
         self.flag = flg
+        self.isl_mod = isl_mod
         self.parameters = gaussian
 
         p = gaussian

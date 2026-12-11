@@ -930,7 +930,8 @@ class Op_psf_vary(Op):
 
         Check to see if variation is significant.
         """
-        x, y = N.transpose(psfcoords)
+        # natgridmodule ignores strides, so the coordinates must be contiguous
+        x, y = N.ascontiguousarray(N.transpose(psfcoords))
         index = [(i,j) for i in range(nmax+1) for j in range(nmax+1-i)]
         xo=N.arange(0.0,round(imshape[0]), round(compress))
         yo=N.arange(0.0,round(imshape[1]), round(compress))
@@ -962,7 +963,8 @@ class Op_psf_vary(Op):
 
         Should check to see if variation is significant.
         """
-        x, y = N.transpose(psfcoords)
+        # natgridmodule ignores strides, so the coordinates must be contiguous
+        x, y = N.ascontiguousarray(N.transpose(psfcoords))
         xi=x
         yi=y
         xo=N.arange(0.0,round(imshape[0]), round(compress))
