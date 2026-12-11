@@ -1046,8 +1046,6 @@ class Op_rmsimage(Op):
             )
             return np.full_like(source_map, 1.0)
 
-        global_fallback = np.median(source_map[valid_mask])
-
         # Determine missing cells before filling starts
         masked_boxes = np.argwhere(~valid_mask)
         max_radius = max(source_map.shape)
@@ -1068,9 +1066,6 @@ class Op_rmsimage(Op):
                 if goodcutout.size > 0:
                     filled_map[x, y] = np.median(goodcutout)
                     break
-            else:
-                # Fallback if no valid data were found
-                filled_map[x, y] = global_fallback
 
         return filled_map
 
