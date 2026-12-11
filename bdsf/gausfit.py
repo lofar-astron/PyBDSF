@@ -495,6 +495,8 @@ class Op_gausfit(Op):
             ng1 = len(gaul)
             if fitok and len(fgaul) == 0:
                 break
+            # In default mode, inigaus_fbdsm can return ng1 == 0 with a non-empty gaul.
+            # On iteration 1, fit_iter seeds from gaul[ng1:], so this is not an empty input.
             # An empty input followed by an empty output means that the next iteration would repeat the same fit.
             if ng1_in == 0 and ng1 == 0 and iter >= 2:
                 if verbose:
@@ -524,7 +526,8 @@ class Op_gausfit(Op):
                 ng1 = len(gaul)
                 if fitok and len(fgaul) == 0:
                     break
-                if ng1 == 0 and (iter == 1 or ng1_in == 0):
+                # An empty input followed by an empty output means that the next iteration would repeat the same fit.
+                if ng1_in == 0 and ng1 == 0:
                     if verbose:
                         print('No valid Gaussians found, aborting loop.')
                     break
@@ -556,7 +559,8 @@ class Op_gausfit(Op):
                     ng1 = len(gaul)
                     if fitok and len(fgaul) == 0:
                         break
-                    if ng1 == 0 and (iter == 1 or ng1_in == 0):
+                    # An empty input followed by an empty output means that the next iteration would repeat the same fit.
+                    if ng1_in == 0 and ng1 == 0:
                         if verbose:
                             print('No valid Gaussians found, aborting loop.')
                         break
@@ -586,7 +590,8 @@ class Op_gausfit(Op):
                     ng1 = len(gaul)
                     if fitok and len(fgaul) == 0:
                         break
-                    if ng1 == 0 and (iter == 1 or ng1_in == 0):
+                    # An empty input followed by an empty output means that the next iteration would repeat the same fit.
+                    if ng1_in == 0 and ng1 == 0:
                         if verbose:
                             print('No valid Gaussians found, aborting loop.')
                         break
