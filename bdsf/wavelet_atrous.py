@@ -511,7 +511,6 @@ class Op_wavelet_atrous(Op):
             data,
             kern,
             nan_treatment='interpolate',
-            preserve_nan=True,
             boundary='fill',
             fill_value=0.0,
             normalize_kernel=False,
