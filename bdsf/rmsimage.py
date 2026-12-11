@@ -1221,100 +1221,100 @@ class Op_rmsimage(Op):
         src_center = [xindx, yindx]
         return [slice(xlow, xhigh, None), slice(ylow, yhigh, None)], src_center
 
-def save_rms_box_plot(self, img, image, box_info, plane_index=None):
-    """Save a PNG showing the RMS-box grid used to calculate the maps."""
-    mylog = mylogger.logging.getLogger("PyBDSF." + img.log + "RMSimage")
+    def save_rms_box_plot(self, img, image, box_info, plane_index=None):
+        """Save a PNG showing the RMS-box grid used to calculate the maps."""
+        mylog = mylogger.logging.getLogger("PyBDSF." + img.log + "RMSimage")
 
-    if not has_pl:
-        mylog.warning("Matplotlib is unavailable; skipping RMS-box PNG export.")
-        return
-    if not box_info:
-        return
-
-    plt = None
-    fig = None
-    try:
-        import matplotlib.pyplot as plt
-        from matplotlib.lines import Line2D
-
-        image = np.asarray(image)
-        if image.ndim != 2:
-            mylog.warning("RMS-box PNG export expects a 2D image plane; skipping plot.")
+        if not has_pl:
+            mylog.warning("Matplotlib is unavailable; skipping RMS-box PNG export.")
+            return
+        if not box_info:
             return
 
-        fig, ax = plt.subplots(figsize=(10, 8))
-        ax.imshow(image.T, origin="lower", interpolation="nearest", cmap="gray")
-        colors = {"RMS": "tab:red", "small scale": "tab:cyan", "large scale": "tab:orange",}
-        legend_handles = []
-        title_parts = []
-        use_extrapolation = all(
-            float(box[0]) / size < 0.1
-            for box in [info[1] for info in box_info]
-            for size in image.shape
-        )
+        plt = None
+        fig = None
+        try:
+            import matplotlib.pyplot as plt
+            from matplotlib.lines import Line2D
 
-        for label, box in box_info:
-            box_size, box_step = map(int, box)
+            image = np.asarray(image)
+            if image.ndim != 2:
+                mylog.warning("RMS-box PNG export expects a 2D image plane; skipping plot.")
+                return
 
-            grid_lines = []
+            fig, ax = plt.subplots(figsize=(10, 8))
+            ax.imshow(image.T, origin="lower", interpolation="nearest", cmap="gray")
+            colors = {"RMS": "tab:red", "small scale": "tab:cyan", "large scale": "tab:orange",}
+            legend_handles = []
+            title_parts = []
+            use_extrapolation = all(
+                float(box[0]) / size < 0.1
+                for box in [info[1] for info in box_info]
+                for size in image.shape
+            )
 
-            for axis_size in image.shape:
-                if use_extrapolation:
-                    box_count = 1 + (axis_size - box_size) // box_step
-                    bounds = ((box_count - 1) * box_step + box_size < axis_size)
-                    starts = np.arange(max(box_count, 0)) * box_step
+            for label, box in box_info:
+                box_size, box_step = map(int, box)
 
-                    if bounds:
-                        starts = np.append(starts, axis_size - box_size)
+                grid_lines = []
 
-                else:
-                    if box_size % 2:
-                        box_count = (axis_size + box_step - 2) // box_step
-                        bounds = True
+                for axis_size in image.shape:
+                    if use_extrapolation:
+                        box_count = 1 + (axis_size - box_size) // box_step
+                        bounds = ((box_count - 1) * box_step + box_size < axis_size)
+                        starts = np.arange(max(box_count, 0)) * box_step
+
+                        if bounds:
+                            starts = np.append(starts, axis_size - box_size)
+
                     else:
-                        box_count = 1 + axis_size // box_step
-                        bounds = (box_count - 1) * box_step < axis_size
+                        if box_size % 2:
+                            box_count = (axis_size + box_step - 2) // box_step
+                            bounds = True
+                        else:
+                            box_count = 1 + axis_size // box_step
+                            bounds = (box_count - 1) * box_step < axis_size
 
-                    starts = (np.arange(max(box_count, 0)) * box_step - box_size // 2)
+                        starts = (np.arange(max(box_count, 0)) * box_step - box_size // 2)
 
-                    if bounds:
-                        starts = np.append(starts, axis_size - (box_size + 1) // 2)
+                        if bounds:
+                            starts = np.append(starts, axis_size - (box_size + 1) // 2)
 
-                edges = np.concatenate(([0, axis_size], starts, starts + box_size))
-                grid_lines.append(np.unique(np.clip(edges, 0, axis_size)) - 0.5)
+                    edges = np.concatenate(([0, axis_size], starts, starts + box_size))
+                    grid_lines.append(np.unique(np.clip(edges, 0, axis_size)) - 0.5)
 
-            x_lines, y_lines = grid_lines
-            color = colors.get(label, "tab:red")
-            ax.vlines(x_lines, -0.5, image.shape[1] - 0.5, color=color, linewidth=0.55, alpha=0.75)
-            ax.hlines(y_lines, -0.5, image.shape[0] - 0.5,color=color, linewidth=0.55, alpha=0.75)
-            legend_handles.append(Line2D([0], [0], color=color, linewidth=1.5, label="%s: box %d px, step %d px" % (label, box_size, box_step)))
-            title_parts.append("%s (%d, %d px)" % (label, box_size, box_step))
+                x_lines, y_lines = grid_lines
+                color = colors.get(label, "tab:red")
+                ax.vlines(x_lines, -0.5, image.shape[1] - 0.5, color=color, linewidth=0.55, alpha=0.75)
+                ax.hlines(y_lines, -0.5, image.shape[0] - 0.5,color=color, linewidth=0.55, alpha=0.75)
+                legend_handles.append(Line2D([0], [0], color=color, linewidth=1.5, label="%s: box %d px, step %d px" % (label, box_size, box_step)))
+                title_parts.append("%s (%d, %d px)" % (label, box_size, box_step))
 
-        ax.set_xlim(-0.5, image.shape[0] - 0.5)
-        ax.set_ylim(-0.5, image.shape[1] - 0.5)
-        ax.set_xlabel("x [pixels]")
-        ax.set_ylabel("y [pixels]")
-        ax.set_title("RMS-box grid: " + "; ".join(title_parts))
-        ax.legend(handles=legend_handles, loc="best", framealpha=0.9)
-        fig.tight_layout()
+            ax.set_xlim(-0.5, image.shape[0] - 0.5)
+            ax.set_ylim(-0.5, image.shape[1] - 0.5)
+            ax.set_xlabel("x [pixels]")
+            ax.set_ylabel("y [pixels]")
+            ax.set_title("RMS-box grid: " + "; ".join(title_parts))
+            ax.legend(handles=legend_handles, loc="best", framealpha=0.9)
+            fig.tight_layout()
 
-        if img.waveletimage:
-            resdir = os.path.join(img.basedir, "wavelet", "background")
-        else:
-            resdir = os.path.join(img.basedir, "background")
+            if img.waveletimage:
+                resdir = os.path.join(img.basedir, "wavelet", "background")
+            else:
+                resdir = os.path.join(img.basedir, "background")
 
-        os.makedirs(resdir, exist_ok=True)
-        suffix = "" if plane_index is None else ".plane%04d" % plane_index
-        outfile = os.path.join(resdir, img.imagename + suffix + ".rms_boxes.png")
-        fig.savefig(outfile, dpi=180, bbox_inches="tight")
-        mylog.info("Writing RMS-box grid PNG: %s", outfile)
+            os.makedirs(resdir, exist_ok=True)
+            suffix = "" if plane_index is None else ".plane%04d" % plane_index
+            outfile = os.path.join(resdir, img.imagename + suffix + ".rms_boxes.png")
+            fig.savefig(outfile, dpi=180, bbox_inches="tight")
+            mylog.info("Writing RMS-box grid PNG: %s", outfile)
 
-    except Exception as exc:
-        mylog.warning("Could not write RMS-box grid PNG: %s", exc)
+        except Exception as exc:
+            mylog.warning("Could not write RMS-box grid PNG: %s", exc)
 
-    finally:
-        if fig is not None and plt is not None:
-            plt.close(fig)
+        finally:
+            if fig is not None and plt is not None:
+                plt.close(fig)
 
     def output_rmsbox_size(self, img):
         """Prints rms/mean box size"""
