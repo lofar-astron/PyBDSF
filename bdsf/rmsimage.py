@@ -1247,15 +1247,10 @@ class Op_rmsimage(Op):
             colors = {"RMS": "tab:red", "small scale": "tab:cyan", "large scale": "tab:orange",}
             legend_handles = []
             title_parts = []
-            use_extrapolation = all(
-                float(box[0]) / size < 0.1
-                for box in [info[1] for info in box_info]
-                for size in image.shape
-            )
 
             for label, box in box_info:
                 box_size, box_step = map(int, box)
-
+                use_extrapolation = all(float(box[0]) / size < 0.1 for size in image.shape)
                 grid_lines = []
 
                 for axis_size in image.shape:
