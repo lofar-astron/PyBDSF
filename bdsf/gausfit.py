@@ -284,9 +284,9 @@ class Op_gausfit(Op):
         if any(g.isl_mod for g in img.gaussians):
             mylogger.userinfo(
                 mylog,
-                "WARNING: One or more islands were resized before Gaussian fitting succeeded",
-                ("the effective sigma threshold may differ from the requested "
-                 f"{opts.thresh_isl:g} sigma; see column 'Isl_mod' in the output catalog")
+                "One or more islands were resized before Gaussian fitting succeeded. ",
+                "The effective sigma threshold may differ from the requested "
+                 f"{opts.thresh_isl:g} sigma; see column 'Isl_mod' in the output catalog"
             )
 
         # Put in the serial number of the gaussians for the whole image
