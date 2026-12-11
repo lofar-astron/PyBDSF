@@ -1031,7 +1031,7 @@ class Op_rmsimage(Op):
         """Fill invalid regions using local medians from the original map."""
 
         # Keep the original data unchanged during filling
-        source_map = np.asarray(themap, dtype=float)
+        source_map = np.asarray(themap)
         filled_map = source_map.copy()
 
         valid_mask = np.isfinite(source_map)
