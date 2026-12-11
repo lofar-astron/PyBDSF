@@ -47,9 +47,15 @@ def adaptive_stat(data, statistic, threshold, threshold_type='percent'):
     Returns:
     - The calculated statistic (float).
     """
-    arr = N.asarray(data)
+    raw = N.asanyarray(data, dtype=float)
 
-    if arr.size == 0:
+    # Count actual NaNs, excluding masked elements.
+    nan_count = N.ma.filled(N.isnan(raw), False).sum()
+
+    # Convert masked elements to NaN for subsequent calculations.
+    arr = N.ma.filled(raw, N.nan)
+
+    if arr.size == 0 or N.isnan(arr).all():
         return N.nan
 
     nan_count = N.isnan(arr).sum()
@@ -70,8 +76,8 @@ def adaptive_stat(data, statistic, threshold, threshold_type='percent'):
         nan_func = N.nanmedian
         classic_func = N.median
     elif statistic == 'std':
-        nan_func = N.nanstd
-        classic_func = N.std
+        nan_func = lambda a: N.nanstd(a, ddof=1)
+        classic_func = lambda a: N.std(a, ddof=1)
     else:
         raise ValueError("The statistic parameter must be 'mean', 'median', or 'std'.")
 
