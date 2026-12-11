@@ -779,6 +779,7 @@ The output options are:
       :term:`savefits_rankim` .... False : Save island rank image as fits file
       :term:`savefits_residim` ... False : Save residual image as fits file
       :term:`savefits_rmsim` ..... False : Save background rms image as fits file
+      :term:`save_rms_box_plot` .. False : Save a PNG plot showing the RMS-box grid
       :term:`solnname` ............ None : Name of the run, to be appended to the name of the
                                    output directory
       :term:`verbose_fitting` .... False : Print out extra information during fitting
@@ -851,6 +852,11 @@ The output options are:
 
     savefits_rmsim
         This parameter is a Boolean (default is ``False``). If ``True``\, save background rms image as a FITS file.
+
+    save_rms_box_plot
+        This parameter is a Boolean (default is ``False``). If ``True``, save a PNG image showing the grid of RMS windows 
+        used to calculate the background maps. For adaptive RMS-box scaling, the small- and large-scale grids are shown in different colours. 
+        The plot is also saved when ``output_all = True``.
 
     solnname
         This parameter is a string (default is ``None``) that sets the name of the run, to be appended to the name of the

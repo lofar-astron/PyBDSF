@@ -15,6 +15,7 @@ import numpy as np
 from scipy import interpolate, ndimage
 
 from .image import Op
+from . import has_pl
 from . import const
 from . import mylogger
 from . import functions as func
@@ -412,6 +413,8 @@ class Op_rmsimage(Op):
                         mean, rms = self.calculate_maps(img, data, mean, rms, mask, map_opts, do_adapt=do_adapt,
                                         bright_pt_coords=isl_pos, rms_box2=img.rms_box,
                                         logname="PyBDSF."+img.log, ncores=img.opts.ncores)
+                        if pol == 'I' and (opts.save_rms_box_plot or opts.output_all):
+                            self.save_rms_box_plot(img, data, self._last_rms_box_plot_info)
                     elif len(data.shape) == 3: ## 3d case
                         if not isinstance(mask, np.ndarray):
                             mask = np.zeros(data.shape[0], dtype=bool)
@@ -421,6 +424,9 @@ class Op_rmsimage(Op):
                                             do_adapt=do_adapt, bright_pt_coords=isl_pos,
                                             rms_box2=img.rms_box, logname="PyBDSF."+img.log,
                                             ncores=img.opts.ncores)
+                            
+                            if pol == 'I' and (opts.save_rms_box_plot or opts.output_all):
+                                self.save_rms_box_plot(img, data[i], self._last_rms_box_plot_info, plane_index=i)
                     else:
                         mylog.critical('Image shape not handleable' + pol_txt)
                         raise RuntimeError("Can't handle array of this shape" + pol_txt)
@@ -714,6 +720,18 @@ class Op_rmsimage(Op):
         """
         if mean_interp is None:
             mean_interp = rms_interp
+
+        if box is None:
+            box = (50, 25)
+        else:
+            box = tuple(box)
+
+        if do_adapt:
+            if rms_box2 is None:
+                rms_box2 = (50, 25)
+            else:
+                rms_box2 = tuple(rms_box2)
+
         axes, mean_map1, rms_map1 = self.rms_mean_map(arr, mask, kappa, box, ncores, cache=cache, scale_label="small-scale" if do_adapt else "single-scale")
         ax = [self.remap_axis(ashp, axv) for (ashp, axv) in zip(arr.shape, axes)][-1::-1]
         if do_adapt:
@@ -779,6 +797,14 @@ class Op_rmsimage(Op):
             pix_masked = np.where(mask == True)
             out_mean[pix_masked] = np.nan
             out_rms[pix_masked] = np.nan
+
+        if do_adapt:
+            self._last_rms_box_plot_info = [
+                ("small scale", box),
+                ("large scale", rms_box2)
+            ]
+        else:
+            self._last_rms_box_plot_info = [("RMS", box)]
 
     def rms_mean_map(self, arr, mask=False, kappa=3, box=None, ncores=None, cache=None, scale_label=None):
         """Calculate map of the mean/rms values
@@ -1194,6 +1220,101 @@ class Op_rmsimage(Op):
 
         src_center = [xindx, yindx]
         return [slice(xlow, xhigh, None), slice(ylow, yhigh, None)], src_center
+
+def save_rms_box_plot(self, img, image, box_info, plane_index=None):
+    """Save a PNG showing the RMS-box grid used to calculate the maps."""
+    mylog = mylogger.logging.getLogger("PyBDSF." + img.log + "RMSimage")
+
+    if not has_pl:
+        mylog.warning("Matplotlib is unavailable; skipping RMS-box PNG export.")
+        return
+    if not box_info:
+        return
+
+    plt = None
+    fig = None
+    try:
+        import matplotlib.pyplot as plt
+        from matplotlib.lines import Line2D
+
+        image = np.asarray(image)
+        if image.ndim != 2:
+            mylog.warning("RMS-box PNG export expects a 2D image plane; skipping plot.")
+            return
+
+        fig, ax = plt.subplots(figsize=(10, 8))
+        ax.imshow(image.T, origin="lower", interpolation="nearest", cmap="gray")
+        colors = {"RMS": "tab:red", "small scale": "tab:cyan", "large scale": "tab:orange",}
+        legend_handles = []
+        title_parts = []
+        use_extrapolation = all(
+            float(box[0]) / size < 0.1
+            for box in [info[1] for info in box_info]
+            for size in image.shape
+        )
+
+        for label, box in box_info:
+            box_size, box_step = map(int, box)
+
+            grid_lines = []
+
+            for axis_size in image.shape:
+                if use_extrapolation:
+                    box_count = 1 + (axis_size - box_size) // box_step
+                    bounds = ((box_count - 1) * box_step + box_size < axis_size)
+                    starts = np.arange(max(box_count, 0)) * box_step
+
+                    if bounds:
+                        starts = np.append(starts, axis_size - box_size)
+
+                else:
+                    if box_size % 2:
+                        box_count = (axis_size + box_step - 2) // box_step
+                        bounds = True
+                    else:
+                        box_count = 1 + axis_size // box_step
+                        bounds = (box_count - 1) * box_step < axis_size
+
+                    starts = (np.arange(max(box_count, 0)) * box_step - box_size // 2)
+
+                    if bounds:
+                        starts = np.append(starts, axis_size - (box_size + 1) // 2)
+
+                edges = np.concatenate(([0, axis_size], starts, starts + box_size))
+                grid_lines.append(np.unique(np.clip(edges, 0, axis_size)) - 0.5)
+
+            x_lines, y_lines = grid_lines
+            color = colors.get(label, "tab:red")
+            ax.vlines(x_lines, -0.5, image.shape[1] - 0.5, color=color, linewidth=0.55, alpha=0.75)
+            ax.hlines(y_lines, -0.5, image.shape[0] - 0.5,color=color, linewidth=0.55, alpha=0.75)
+            legend_handles.append(Line2D([0], [0], color=color, linewidth=1.5, label="%s: box %d px, step %d px" % (label, box_size, box_step)))
+            title_parts.append("%s (%d, %d px)" % (label, box_size, box_step))
+
+        ax.set_xlim(-0.5, image.shape[0] - 0.5)
+        ax.set_ylim(-0.5, image.shape[1] - 0.5)
+        ax.set_xlabel("x [pixels]")
+        ax.set_ylabel("y [pixels]")
+        ax.set_title("RMS-box grid: " + "; ".join(title_parts))
+        ax.legend(handles=legend_handles, loc="best", framealpha=0.9)
+        fig.tight_layout()
+
+        if img.waveletimage:
+            resdir = os.path.join(img.basedir, "wavelet", "background")
+        else:
+            resdir = os.path.join(img.basedir, "background")
+
+        os.makedirs(resdir, exist_ok=True)
+        suffix = "" if plane_index is None else ".plane%04d" % plane_index
+        outfile = os.path.join(resdir, img.imagename + suffix + ".rms_boxes.png")
+        fig.savefig(outfile, dpi=180, bbox_inches="tight")
+        mylog.info("Writing RMS-box grid PNG: %s", outfile)
+
+    except Exception as exc:
+        mylog.warning("Could not write RMS-box grid PNG: %s", exc)
+
+    finally:
+        if fig is not None and plt is not None:
+            plt.close(fig)
 
     def output_rmsbox_size(self, img):
         """Prints rms/mean box size"""
