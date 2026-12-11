@@ -425,14 +425,30 @@ def momanalmask_gaus(subim, mask, isrc, bmar_p, allpara=True):
                 m2 += (co - mompara[1:3])*(co - mompara[1:3])*subim[coord]
                 m11 += N.prod(co - mompara[1:3])*subim[coord]
 
-            mompara[3] = sqrt((m2[0]+m2[1]+sqrt((m2[0]-m2[1])*(m2[0]-m2[1])+4.0*m11*m11))/(2.0*tot))*fwsig
-            mompara[4] = sqrt((m2[0]+m2[1]-sqrt((m2[0]-m2[1])*(m2[0]-m2[1])+4.0*m11*m11))/(2.0*tot))*fwsig
+            disc_sq = (m2[0] - m2[1])**2 + 4.0*m11*m11
+            if N.isfinite(tot) and tot > 0.0 and N.isfinite(disc_sq):
+                disc = N.sqrt(disc_sq)
+                eig1 = (m2[0] + m2[1] + disc) / (2.0*tot)
+                eig2 = (m2[0] + m2[1] - disc) / (2.0*tot)
 
-            dumr = N.arctan2(2.0*m11, m2[0]-m2[1]) % (2.0*pi)
-            mompara[5] = 0.5*dumr*180.0/pi - 90.0
+                # Allow small negative eigenvalues due to floating-point rounding.
+                scale = max(abs(m2[0]), abs(m2[1]), abs(m11)) / tot
+                tol = 1e-12 * scale
 
-            if mompara[5] < 0.0:
-                mompara[5] += 180.0
+                if (N.isfinite(eig1) and N.isfinite(eig2)
+                        and eig1 >= -tol and eig2 >= -tol):
+
+                    mompara[3] = N.sqrt(max(eig1, 0.0)) * fwsig
+                    mompara[4] = N.sqrt(max(eig2, 0.0)) * fwsig
+                    dumr = N.arctan2(2.0*m11, m2[0]-m2[1]) % (2.0*pi)
+                    mompara[5] = 0.5*dumr*180.0/pi - 90.0
+                    if mompara[5] < 0.0:
+                        mompara[5] += 180.0
+                else:
+                    mompara[3:6] = N.nan
+            else:
+                mompara[3:6] = N.nan
+
     return mompara
 
 def fit_gaus2d(data, p_ini, x, y, mask = None, err = None):
