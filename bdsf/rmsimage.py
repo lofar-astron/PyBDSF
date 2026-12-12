@@ -1288,9 +1288,10 @@ class Op_rmsimage(Op):
 
                 x_lines, y_lines = grid_lines
                 color = colors.get(label, "tab:red")
-                ax.vlines(x_lines, -0.5, image.shape[1] - 0.5, color=color, linewidth=0.55, alpha=0.75)
-                ax.hlines(y_lines, -0.5, image.shape[0] - 0.5,color=color, linewidth=0.55, alpha=0.75)
-                legend_handles.append(Line2D([0], [0], color=color, linewidth=1.5, label="%s: box %d px, step %d px" % (label, box_size, box_step)))
+                ax.vlines(x_lines, -0.5, image.shape[1] - 0.5, color=color, linewidth=0.55, alpha=0.5, linestyles="dashed")
+                ax.hlines(y_lines, -0.5, image.shape[0] - 0.5, color=color, linewidth=0.55, alpha=0.5, linestyles="dashed")
+                legend_handles.append(Line2D([0], [0], color=color, linewidth=1.5, linestyle="dashed", alpha=0.5,
+                                            label="%s: box %d px, step %d px" % (label, box_size, box_step)))
                 title_parts.append("%s (%d, %d px)" % (label, box_size, box_step))
 
             ax.set_xlim(-0.5, image.shape[0] - 0.5)
