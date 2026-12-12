@@ -987,7 +987,7 @@ class Op_rmsimage(Op):
         # other is complete.
         if np.any(~np.isfinite(mean_map)):
             mean_map = self.fill_masked_regions(mean_map, map_name='mean', box=box,
-                                               max_positions=opts.rms_box_log_positions)
+                                               max_positions=log_positions)
 
         if np.any(~np.isfinite(rms_map)):
             rms_map = self.fill_masked_regions(rms_map, map_name='RMS', box=box,
