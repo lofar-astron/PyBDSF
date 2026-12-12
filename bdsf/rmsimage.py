@@ -598,7 +598,8 @@ class Op_rmsimage(Op):
         while not rms_ok:
             self.map_2d(data, mean, rms, mask, *map_opts, do_adapt=do_adapt,
                         bright_pt_coords=bright_pt_coords, rms_box2=rms_box2,
-                        logname=logname, ncores=ncores, cache=cache, mean_interp=mean_interp)
+                        logname=logname, ncores=ncores, cache=cache, mean_interp=mean_interp,
+                        log_positions=opts.rms_box_log_positions)
             # Only consider finite, unmasked pixels when checking the RMS map
             valid_pixels = np.isfinite(rms)
             if isinstance(mask, np.ndarray):
@@ -686,7 +687,7 @@ class Op_rmsimage(Op):
 
     def map_2d(self, arr, out_mean, out_rms, mask=False,
                kappa=3, box=None, rms_interp=1, do_adapt=False,
-               bright_pt_coords=None, rms_box2=None, logname='', ncores=None, cache=None, mean_interp=None):
+               bright_pt_coords=None, rms_box2=None, logname='', ncores=None, cache=None, mean_interp=None, log_positions=20):
         """Calculate mean&rms maps and store them into provided arrays
 
         Parameters:
@@ -714,14 +715,15 @@ class Op_rmsimage(Op):
         """
         if mean_interp is None:
             mean_interp = rms_interp
-        axes, mean_map1, rms_map1 = self.rms_mean_map(arr, mask, kappa, box, ncores, cache=cache, scale_label="small-scale" if do_adapt else "single-scale")
+        axes, mean_map1, rms_map1 = self.rms_mean_map(arr, mask, kappa, box, ncores, cache=cache, scale_label="small-scale" if do_adapt else "single-scale",
+                                                    log_positions=log_positions)
         ax = [self.remap_axis(ashp, axv) for (ashp, axv) in zip(arr.shape, axes)][-1::-1]
         if do_adapt:
             out_rms2 = np.zeros(rms_map1.shape, dtype=np.float32)
             out_mean2 = np.zeros(rms_map1.shape, dtype=np.float32)
             # Generate rms/mean maps on large scale
             box2 = rms_box2
-            axes2, mean_map2, rms_map2 = self.rms_mean_map(arr, mask, kappa, box2, ncores, cache=cache, scale_label="large-scale")
+            axes2, mean_map2, rms_map2 = self.rms_mean_map(arr, mask, kappa, box2, ncores, cache=cache, scale_label="large-scale", log_positions=log_positions)
 
             # Interpolate to get maps on small scale grid
             ax2 = [
@@ -780,7 +782,7 @@ class Op_rmsimage(Op):
             out_mean[pix_masked] = np.nan
             out_rms[pix_masked] = np.nan
 
-    def rms_mean_map(self, arr, mask=False, kappa=3, box=None, ncores=None, cache=None, scale_label=None):
+    def rms_mean_map(self, arr, mask=False, kappa=3, box=None, ncores=None, cache=None, scale_label=None, log_positions=20):
         """Calculate map of the mean/rms values
 
         Parameters:
@@ -831,14 +833,14 @@ class Op_rmsimage(Op):
         if box is None:
             box = (50, 25)
         if cache is None:
-            return self._calculate_rms_mean_map(arr, mask, kappa, box, ncores, scale_label=scale_label)
+            return self._calculate_rms_mean_map(arr, mask, kappa, box, ncores, scale_label=scale_label, log_positions=log_positions)
         key = (tuple(box), kappa)
         if key not in cache:
-            cache[key] = self._calculate_rms_mean_map(arr, mask, kappa, box, ncores, scale_label=scale_label)
+            cache[key] = self._calculate_rms_mean_map(arr, mask, kappa, box, ncores, scale_label=scale_label, log_positions=log_positions)
         return cache[key]
 
 
-    def _calculate_rms_mean_map(self, arr, mask, kappa, box, ncores, scale_label=None):
+    def _calculate_rms_mean_map(self, arr, mask, kappa, box, ncores, scale_label=None, log_positions=20):
         """Compute the mean/rms maps; see rms_mean_map() for details."""
         mylog = mylogger.logging.getLogger("PyBDSF.RmsMean")
         if box[0] < box[1]:
@@ -986,10 +988,12 @@ class Op_rmsimage(Op):
         # Check the two maps independently: one can be invalid even when the
         # other is complete.
         if np.any(~np.isfinite(mean_map)):
-            mean_map = self.fill_masked_regions(mean_map, map_name='mean')
+            mean_map = self.fill_masked_regions(mean_map, map_name='mean', box=box,
+                                               max_positions=log_positions)
 
         if np.any(~np.isfinite(rms_map)):
-            rms_map = self.fill_masked_regions(rms_map, map_name='RMS')
+            rms_map = self.fill_masked_regions(rms_map, map_name='RMS', box=box,
+                                               max_positions=log_positions)
 
         return axes, mean_map, rms_map
 
@@ -1024,13 +1028,19 @@ class Op_rmsimage(Op):
                 cm_cr[i] = self.for_masked_mp(mask, arr, ind, kappa)
             return cm_cr
 
-        cm_cr = np.concatenate(mp.parallel_map(process_chunk, range(nchunks),
-                                               numcores=ncores))
+        cm_cr = np.concatenate(mp.parallel_map(process_chunk, range(nchunks), numcores=ncores))
         return cm_cr[:, 0], cm_cr[:, 1], cm_cr[:, 2].astype(np.int8)
 
-
-    def fill_masked_regions(self, themap, map_name='map'):
+    def fill_masked_regions(self, themap, map_name='map', box=None, max_positions=20):
         """Fill masked regions using local median, with global median fallback."""
+        if isinstance(max_positions, str) and max_positions.lower() == 'all':
+            max_positions = None
+        elif isinstance(max_positions, (int, np.integer)) and not isinstance(max_positions, (bool, np.bool_)):
+            if max_positions < 0:
+                raise ValueError("rms_box_log_positions must be non-negative or 'all'")
+        else:
+            raise ValueError("rms_box_log_positions must be a non-negative integer or 'all'")
+
         # Compute global median as a fallback for finite values.
         # If the entire map is invalid, fall back to 1.0 everywhere.
         valid_mask = np.isfinite(themap)
@@ -1048,6 +1058,8 @@ class Op_rmsimage(Op):
 
         # Find coordinates of missing or invalid data
         masked_boxes = np.where(~np.isfinite(themap))
+        n_local_filled = 0
+        filled_positions = []
         max_delx, max_dely = themap.shape[0], themap.shape[1]
 
         for i in range(np.size(masked_boxes, 1)):
@@ -1070,9 +1082,23 @@ class Op_rmsimage(Op):
                 if num_unmasked > 0:
                     # Use local median from the unmasked neighborhood
                     themap[x, y] = np.nanmedian(goodcutout)
+                    n_local_filled += 1
+                    if max_positions is None or len(filled_positions) < max_positions:
+                        filled_positions.append((int(x), int(y)))
 
                 delx += 1
                 dely += 1
+
+        mylog = mylogger.logging.getLogger("PyBDSF.RmsMean")
+        if max_positions is not None and n_local_filled > len(filled_positions):
+            position_summary = "%s and %d more" % (
+                filled_positions, n_local_filled - len(filled_positions))
+        else:
+            position_summary = str(filled_positions)
+        mylog.info(
+            "Filled %d invalid cells in %s map (box size, step=%s; row, col in map grid); positions: %s",
+            n_local_filled, map_name, box, position_summary
+        )
 
         # Replace any remaining non-finite values with global RMS median
         return np.nan_to_num(themap, nan=global_fallback, posinf=global_fallback, neginf=global_fallback)
