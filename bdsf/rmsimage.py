@@ -1247,7 +1247,10 @@ class Op_rmsimage(Op):
                 mylog.warning("RMS-box PNG export expects a 2D image plane; skipping plot.")
                 return
 
-            fig, ax = plt.subplots(figsize=(10, 8))
+            # Set figure size to match the input image dimensions in pixels.
+            height_px, width_px = image.T.shape
+            dpi = 180
+            fig, ax = plt.subplots(figsize=(width_px / dpi, height_px / dpi), dpi=dpi)
             ax.imshow(image.T, origin="lower", interpolation="nearest", cmap="gray")
             colors = {"RMS": "tab:red", "small scale": "tab:cyan", "large scale": "tab:orange",}
             legend_handles = []
@@ -1306,7 +1309,7 @@ class Op_rmsimage(Op):
             os.makedirs(resdir, exist_ok=True)
             suffix = "" if plane_index is None else ".plane%04d" % plane_index
             outfile = os.path.join(resdir, img.imagename + suffix + ".rms_boxes.png")
-            fig.savefig(outfile, dpi=180, bbox_inches="tight")
+            fig.savefig(outfile, dpi=dpi, bbox_inches=None)
             mylog.info("Writing RMS-box grid PNG: %s", outfile)
 
         except Exception as exc:
