@@ -776,10 +776,19 @@ class Op_gausfit(Op):
         npeak = len(iniposn)
         gaul = []
 
-        _, _, maxv, _, _, _ = func.arrstatmask(im, mask)
+        _, _, maxv, maxp, _, _ = func.arrstatmask(im, mask)
         if npeak <= 1:
             mom = func.momanalmask_gaus(isl.image-isl.islmean, isl.mask_active, 0, 1.0, True)
-            g = (float(maxv), int(round(mom[1])), int(round(mom[2])), mom[3]/fwsig,
+
+            if N.all(N.isfinite(mom[1:3])):
+                xcen = round(mom[1])
+                ycen = round(mom[2])
+            else:
+                peak_pos = iniposn[0] if npeak == 1 else maxp
+                xcen = int(peak_pos[0])
+                ycen = int(peak_pos[1])
+
+            g = (float(maxv), xcen, ycen, mom[3]/fwsig,
                  mom[4]/fwsig, mom[5])
             gaul.append(g)
 
