@@ -1661,7 +1661,7 @@ def make_curvature_map(subim):
     return curv_map
 
 
-def bstat(indata, mask, kappa_npixbeam):
+def bstat(indata, mask, kappa_npixbeam, return_skew=False):
     """Uses the PySE method for calculating the clipped mean and rms of an array.
     This method is superior to the c++ bstat routine (see section 2.7.3 of
     http://dare.uva.nl/document/174052 for details).
@@ -1739,8 +1739,11 @@ def bstat(indata, mask, kappa_npixbeam):
     r1 = numpy.sqrt(2.0*numpy.pi)*erf(kappa/numpy.sqrt(2.0))
     r = numpy.sqrt(sigma**2 * (r1 / (r1 - 2.0*kappa*numpy.exp(-kappa**2/2.0))))
 
-    return m_raw, r_raw, m, r, iter
+    result = (m_raw, r_raw, m, r, iter)
+    if return_skew:
+        return result + (skew_par,)
 
+    return result
 
 def set_up_output_paths(opts):
     """Returns various paths and filenames related to output

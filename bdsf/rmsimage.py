@@ -922,7 +922,7 @@ class Op_rmsimage(Op):
         inds = np.concatenate(inds)
 
         # Calculate the mean and rms for all boxes in one go
-        cm, cr, method = self.process_mean_rms_boxes(data, data_mask, inds, kappa, ncores)
+        cm, cr, method, suspect = self.process_mean_rms_boxes(data, data_mask, inds, kappa, ncores)
 
         if mask is not None and not np.any(np.isfinite(cm)):
             raise RuntimeError(
@@ -940,6 +940,19 @@ class Op_rmsimage(Op):
         n_unreliable = n_mad + n_std + n_no_estimate
 
         scale_txt = f"{scale_label}, " if scale_label else ""
+        # Warn about boxes with asymmetric pixel distributions.
+        n_clipped = int(np.count_nonzero(method == 0))
+        n_suspect = int(np.count_nonzero(suspect & (method == 0)))
+
+        if n_suspect > 0 and n_clipped > 0:
+            mylog.warning(
+                'rms/mean map (%sbox %d, step %d): %d of %d boxes (%.1f%%) '
+                'have skew_par > 0.3 (asymmetric pixel distributions). '
+                'Possible source contamination or non-Gaussian noise.',
+                scale_txt, BS, SS,
+                n_suspect, n_clipped,
+                100.0 * n_suspect / n_clipped
+            )
         if n_unreliable > 0:
             frac = n_unreliable / n_valid_box
             log = mylog.warning if frac > 0.05 else mylog.info
@@ -1009,6 +1022,7 @@ class Op_rmsimage(Op):
                     2 = no estimate, 3 = fully masked,
                     4 = standard deviation fallback when MAD == 0),
                     see for_masked_mp()
+            suspect: boolean array indicating boxes with skew_par > 0.3
         """
         nbox = len(ind_list)
         # parallel_map() hands the chunks out in batches to whichever process
@@ -1019,14 +1033,16 @@ class Op_rmsimage(Op):
 
         def process_chunk(k):
             chunk = ind_list[edges[k]:edges[k+1]]
-            cm_cr = np.empty((len(chunk), 3))
+            cm_cr = np.empty((len(chunk), 4))
             for i, ind in enumerate(chunk):
                 cm_cr[i] = self.for_masked_mp(mask, arr, ind, kappa)
             return cm_cr
 
-        cm_cr = np.concatenate(mp.parallel_map(process_chunk, range(nchunks),
-                                               numcores=ncores))
-        return cm_cr[:, 0], cm_cr[:, 1], cm_cr[:, 2].astype(np.int8)
+        cm_cr = np.concatenate(mp.parallel_map(process_chunk, range(nchunks), numcores=ncores))
+        return (cm_cr[:, 0],
+                cm_cr[:, 1],
+                cm_cr[:, 2].astype(np.int8),
+                cm_cr[:, 3].astype(bool))
 
 
     def fill_masked_regions(self, themap, map_name='map'):
@@ -1089,8 +1105,10 @@ class Op_rmsimage(Op):
         # 3 = no estimate -> inf (fully masked)
         # 4 = standard deviation fallback (MAD == 0)
         method = 0
+        suspect = False
         if mask is None:
-            _, _, cm, cr, cnt = func.bstat(arr[a:b, c:d], mask, kappa)
+            _, _, cm, cr, cnt, skew_par = func.bstat(arr[a:b, c:d], mask, kappa, return_skew=True)
+            suspect = skew_par > 0.3
         else:
             mask_win = mask[a:b, c:d]
             data_win = arr[a:b, c:d]
@@ -1100,7 +1118,8 @@ class Op_rmsimage(Op):
             npix_unmasked = valid_pixels.size
 
             if npix_unmasked > 20: # find clipped mean/rms
-                _, _, cm, cr, cnt = func.bstat(data_win, ~valid, kappa)
+                _, _, cm, cr, cnt, skew_par = func.bstat(data_win, ~valid, kappa, return_skew=True)
+                suspect = skew_par > 0.3
 
             elif npix_unmasked > 5:
                 method = 1
@@ -1132,7 +1151,7 @@ class Op_rmsimage(Op):
                 'Keeping the clipped mean and rms.'
             )
 
-        return cm, cr, method
+        return cm, cr, method, suspect
 
 
     def remap_axis(self, size, arr):
