@@ -1242,17 +1242,48 @@ class Op_rmsimage(Op):
             import matplotlib.pyplot as plt
             from matplotlib.lines import Line2D
 
-            image = np.asarray(image)
+            image = np.asarray(image, dtype=np.float64)
             if image.ndim != 2:
                 mylog.warning("RMS-box PNG export expects a 2D image plane; skipping plot.")
                 return
+
+            # Calculate robust display scaling using the image noise.
+            finite = np.isfinite(image)
+            if not np.any(finite):
+                mylog.warning("Image contains no finite pixels; skipping RMS-box plot.")
+                return
+
+            center = float(img.clipped_mean)
+            scale = float(img.clipped_rms)
+            # Fallback if the clipped statistics are unavailable or invalid.
+            if not np.isfinite(center):
+                center = np.median(image[finite])
+
+            if not np.isfinite(scale) or scale <= 0:
+                scale = 1.4826 * np.median(np.abs(image[finite] - center))
+
+            if not np.isfinite(scale) or scale <= 0:
+                scale = np.std(image[finite])
+
+            if not np.isfinite(scale) or scale <= 0:
+                scale = 1.0
+
+            # Apply an asinh stretch without clipping any finite pixels.
+            display_image = np.full(image.shape, np.nan, dtype=np.float64)
+            display_image[finite] = np.arcsinh((image[finite] - center) / scale)
+            # Use symmetric limits around the background level.
+            display_limit = np.max(np.abs(display_image[finite]))
+            if display_limit == 0:
+                display_limit = 1.0
 
             # Set figure size to match the input image dimensions in pixels.
             height_px, width_px = image.T.shape
             dpi = 180
             fig, ax = plt.subplots(figsize=(width_px / dpi, height_px / dpi), dpi=dpi)
-            ax.imshow(image.T, origin="lower", interpolation="nearest", cmap="gray")
+            ax.imshow(display_image.T, origin="lower", interpolation="nearest", cmap="gray", vmin=-display_limit, vmax=display_limit)
             colors = {"RMS": "tab:red", "small scale": "tab:cyan", "large scale": "tab:orange",}
+            styles = {"RMS": "dashed", "small scale": "dotted", "large scale": "dashed"}
+            widths = {"RMS": 0.55, "small scale": 0.55, "large scale": 0.8}
             legend_handles = []
             title_parts = []
 
@@ -1266,7 +1297,6 @@ class Op_rmsimage(Op):
                         box_count = 1 + (axis_size - box_size) // box_step
                         bounds = ((box_count - 1) * box_step + box_size < axis_size)
                         starts = np.arange(max(box_count, 0)) * box_step
-
                         if bounds:
                             starts = np.append(starts, axis_size - box_size)
 
@@ -1279,7 +1309,6 @@ class Op_rmsimage(Op):
                             bounds = (box_count - 1) * box_step < axis_size
 
                         starts = (np.arange(max(box_count, 0)) * box_step - box_size // 2)
-
                         if bounds:
                             starts = np.append(starts, axis_size - (box_size + 1) // 2)
 
@@ -1288,10 +1317,12 @@ class Op_rmsimage(Op):
 
                 x_lines, y_lines = grid_lines
                 color = colors.get(label, "tab:red")
-                ax.vlines(x_lines, -0.5, image.shape[1] - 0.5, color=color, linewidth=0.55, alpha=0.5, linestyles="dashed")
-                ax.hlines(y_lines, -0.5, image.shape[0] - 0.5, color=color, linewidth=0.55, alpha=0.5, linestyles="dashed")
-                legend_handles.append(Line2D([0], [0], color=color, linewidth=1.5, linestyle="dashed", alpha=0.5,
-                                            label="%s: box %d px, step %d px" % (label, box_size, box_step)))
+                linestyle = styles.get(label, "dashed")
+                linewidth = widths.get(label, 0.55)
+                ax.vlines(x_lines, -0.5, image.shape[1] - 0.5, color=color, linewidth=linewidth, alpha=0.4, linestyles=linestyle)
+                ax.hlines(y_lines, -0.5, image.shape[0] - 0.5, color=color, linewidth=linewidth, alpha=0.4, linestyles=linestyle)
+                legend_handles.append(Line2D([0], [0], color=color, linewidth=max(linewidth, 1.5), linestyle=linestyle, alpha=0.4,
+                            label="%s: box %d px, step %d px" % (label, box_size, box_step)))
                 title_parts.append("%s (%d, %d px)" % (label, box_size, box_step))
 
             ax.set_xlim(-0.5, image.shape[0] - 0.5)
