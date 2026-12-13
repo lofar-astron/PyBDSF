@@ -127,7 +127,7 @@ class Op_gaul2srl(Op):
 
             flux_summary = (
                 f'Summed integrated flux of flagged components: '
-                f'{flagged_flux:.3f} Jy.'
+                f'{flagged_flux:.3g} Jy.'
             )
 
             if n_flagged_flux_nonfinite > 0:
