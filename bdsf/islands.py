@@ -214,12 +214,43 @@ class Op_islands(Op):
         sig = (image - mean) > thresh_pix * rms
         sig_counts = nd.sum(sig, labels, index)
 
-        # Apply island size and peak significance cuts.
-        valid_islands = (
-            (isl_sizes >= img.minpix_isl) &
-            (isl_sizes <= img.maxpix_isl) &
-            (sig_counts > 0)
-        )
+        too_small = isl_sizes < img.minpix_isl
+        too_large = isl_sizes > img.maxpix_isl
+        no_peak = sig_counts == 0
+
+        rejected = too_small | too_large | no_peak
+        valid_islands = ~rejected
+
+        # Report the number of rejected island candidates.
+        n_rejected = N.count_nonzero(rejected)
+
+        if n_rejected > 0:
+            n_small   = N.count_nonzero(too_small)
+            n_large   = N.count_nonzero(too_large)
+            n_no_peak = N.count_nonzero(no_peak)
+
+            # Calculate integrated flux of rejected islands.
+            # Use the same background-subtracted pixel sum as Island.total_flux.
+            valid_flux = (
+                (labels > 0)
+                & N.isfinite(image)
+                & N.isfinite(mean)
+            )
+
+            flux_per_pixel = (image - mean) / img.pixel_beamarea()
+            flux_by_label = N.bincount(labels[valid_flux].ravel(), weights=flux_per_pixel[valid_flux].ravel(), minlength=count + 1)
+            rejected_flux = N.sum(flux_by_label[1:][rejected])
+
+            mylogger.userinfo(
+                mylog,
+                "Island candidates rejected by selection cuts",
+                (f"{n_rejected} of {count} ({100.0*n_rejected/count:.1f}%): "
+                f"below minpix_isl: {n_small}, "
+                f"above maxpix_isl: {n_large}, "
+                f"no pixel above thresh_pix: {n_no_peak}. "
+                f"Total rejected flux: {rejected_flux:.3f} Jy. "
+                "(Rejection reasons may overlap.)")
+            )
 
         res = []
         for i, s in enumerate(slices):
