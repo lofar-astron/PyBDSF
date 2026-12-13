@@ -63,13 +63,38 @@ class Op_gaul2srl(Op):
         dsources = []
         no_gaus_islands = []
         no_gaus_islands_flag_values = []
-        for iisl, isl in enumerate(img.islands):
+
+        # Statistics for flagged Gaussian components
+        n_good_gaussians = 0
+        n_flagged_gaussians = 0
+        n_islands_with_flagged_gaussians = 0
+        flag_counts = {}
+        flagged_flux = 0.0
+        n_flagged_flux_nonfinite = 0
+
+        for _, isl in enumerate(img.islands):
             isl_sources = []
             isl_dsources = []
             g_list = []
+            flagged_here = isl.fgaul
+            n_flagged_gaussians += len(flagged_here)
+
+            if flagged_here:
+                n_islands_with_flagged_gaussians += 1
+
+                for fg in flagged_here:
+                    flag_counts[fg.flag] = flag_counts.get(fg.flag, 0) + 1
+
+                    if N.isfinite(fg.total_flux):
+                        flagged_flux += fg.total_flux
+                    else:
+                        n_flagged_flux_nonfinite += 1
+
             for g in isl.gaul:
                 if g.flag == 0:
                     g_list.append(g)
+
+            n_good_gaussians += len(g_list)
 
             if len(g_list) > 0:
                 if len(g_list) == 1:
@@ -96,6 +121,33 @@ class Op_gaul2srl(Op):
 
             isl.sources = isl_sources
             isl.dsources = isl_dsources
+
+        if n_flagged_gaussians > 0:
+            flag_summary = ', '.join(f'{flag}: {count}' for flag, count in sorted(flag_counts.items()))
+
+            flux_summary = (
+                f'Summed integrated flux of flagged components: '
+                f'{flagged_flux:.3f} Jy.'
+            )
+
+            if n_flagged_flux_nonfinite > 0:
+                flux_summary += (
+                    f' Flux unavailable for {n_flagged_flux_nonfinite} '
+                    f'flagged components with non-finite values.'
+                )
+
+            mylogger.userinfo(
+                mylog,
+                'Flagged Gaussian components excluded from source catalogues',
+                (
+                    f'{n_flagged_gaussians} of '
+                    f'{n_good_gaussians + n_flagged_gaussians} fitted components '
+                    f'in {n_islands_with_flagged_gaussians} islands. '
+                    f'Flag values: {flag_summary}. '
+                    f'{flux_summary}'
+                )
+            )
+
         img.sources = sources
         img.dsources = dsources
         img.nsrc = src_index + 1
