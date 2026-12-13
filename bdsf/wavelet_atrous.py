@@ -429,6 +429,8 @@ class Op_wavelet_atrous(Op):
                     g.island_id = i
                 for dg in isl.dgaul:
                     dg.island_id = i
+                for fg in isl.fgaul:
+                    fg.island_id = i
                 pyrank[tuple(isl.bbox)] += N.invert(isl.mask_active) * (i + 1)
             pyrank -= 1  # align pyrank values with island ids and set regions outside of islands to -1
             img.pyrank = pyrank
@@ -706,6 +708,7 @@ def merge_islands(img, isl1, isl2):
         # Add all the Gaussians to the merged island
         merged_isl.gaul = isl1.gaul
         merged_isl.dgaul = isl1.dgaul
+        merged_isl.fgaul = isl1.fgaul + isl2.fgaul
         copy_gaussians(img, merged_isl, isl2)
         img.islands[idx] = merged_isl
 
@@ -748,6 +751,8 @@ def renumber_islands(img):
             g.island_id = i
         for dg in isl.dgaul:
             dg.island_id = i
+        for fg in isl.fgaul:
+            fg.island_id = i
         pyrank[tuple(isl.bbox)] += N.invert(isl.mask_active) * (i + 1)
     pyrank -= 1  # align pyrank values with island ids and set regions outside of islands to -1
     img.pyrank = pyrank
@@ -853,6 +858,7 @@ def check_islands_for_overlap(img, wimg):
                                      rms=img.rms_arr[bbox])
                 new_isl.gaul = []
                 new_isl.dgaul = []
+                new_isl.fgaul = list(wvisl.fgaul)
                 new_isl.island_id = isl_id
                 img.islands.append(new_isl)
                 img.nisl = len(img.islands)
