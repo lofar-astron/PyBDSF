@@ -104,7 +104,6 @@ class Op_islands(Op):
                 # Identify invalid measurement pixels
                 invalid = ~N.isfinite(image_patch)
                 invalid |= ~N.isfinite(mean_patch)
-                invalid |= ~N.isfinite(rms_patch)
                 # Include the primary image mask
                 if primary_mask is not None:
                     invalid |= primary_mask[bbox]
