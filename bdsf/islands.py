@@ -242,7 +242,7 @@ class Op_islands(Op):
             rejected_flux = N.sum(flux_by_label[1:][rejected])
 
             mylogger.userinfo(
-                mylog,
+                mylogger.logging.getLogger("PyBDSF."+img.log+"Islands"),
                 "Island candidates rejected by selection cuts",
                 (f"{n_rejected} of {count} ({100.0*n_rejected/count:.1f}%): "
                 f"below minpix_isl: {n_small}, "
