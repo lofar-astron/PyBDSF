@@ -268,8 +268,10 @@ class Op_islands(Op):
                 skipped += 1
         if skipped:
             mylog.warning(
-                f'While constructing islands from user-supplied source positions, {skipped} position(s) were skipped because the aperture had no usable pixels '
-                f'or its pixel count was outside the allowed range ({img.minpix_isl} to {img.maxpix_isl}). This can happen when an aperture extends beyond the image or contains masked pixels.')
+                f'While constructing islands from user-supplied source positions (src_ra_dec), {skipped} position(s) were skipped. '
+                f'For each of these, the number of usable pixels in its aperture (pixels within {isl_radius_pix:g} pixels of the position '
+                f'that lie inside the image and are not masked) was zero, or outside the allowed island size '
+                f'(minpix_isl = {img.minpix_isl} to maxpix_isl = {img.maxpix_isl} pixels).')
         return res
 
     def setpara_bdsm(self, img, det_file):

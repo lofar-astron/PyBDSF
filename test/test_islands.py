@@ -1,4 +1,5 @@
 """Unit tests for bdsf/islands.py."""
+import logging
 from types import SimpleNamespace
 
 import numpy as N
@@ -23,12 +24,16 @@ def isl_image(fake_image):
     return make
 
 
-def test_coords_to_isl_empty_aperture(isl_image):
+def test_coords_to_isl_empty_aperture(isl_image, caplog):
     # With minpix_isl = 0 an empty aperture passes the size check; it must
-    # still be skipped instead of raising an IndexError.
+    # still be skipped instead of raising an IndexError, with a warning.
     img = isl_image((50, 60), (-20.3, 30.0), minpix_isl=0)
     opts = SimpleNamespace(src_ra_dec=[(0.0, 0.0)], src_radius_pix=5.0)
-    assert Op_islands().coords_to_isl(img, opts) == []
+    with caplog.at_level(logging.WARNING):
+        assert Op_islands().coords_to_isl(img, opts) == []
+    assert "1 position(s) were skipped" in caplog.text
+    assert "within 5 pixels of the position" in caplog.text
+    assert "minpix_isl = 0 to maxpix_isl = inf pixels" in caplog.text
 
 
 def test_coords_to_isl_bbox(isl_image):
