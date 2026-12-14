@@ -55,17 +55,46 @@ def test_partially_outside():
     assert flux == pytest.approx(expected.sum())
 
 
-def test_coords_to_isl_bbox():
-    # Fractional source position: the island bounding box must be the integer
-    # bounding box of the aperture pixels, expanded by one pixel in Island.
-    shape, posn, radius = (50, 60), (20.4, 30.7), 5.0
+@pytest.mark.parametrize("posn, radius", [
+    ((20.4, 30.4), 5.9),   # fractional radius, inside the image
+    ((-5.5, 30.0), 5.9),   # centre off-image, aperture just reaching pixel 0
+    ((54.5, 30.0), 5.9),   # centre off-image, aperture just reaching the high x edge
+])
+def test_make_src_mask_fractional_radius(posn, radius):
+    # The mask must hold every pixel within the radius, also when the radius
+    # is not an integer.
+    mask = make_src_mask((50, 60), posn, radius)
+    x, y = N.mgrid[0:50, 0:60]
+    expected = (x - posn[0])**2 + (y - posn[1])**2 <= radius**2
+    assert expected.any()
+    assert N.array_equal(mask.astype(bool), expected)
+
+
+def make_isl_image(shape, posn, minpix_isl=6):
+    """FakeImage with what coords_to_isl needs, for one source at posn."""
     img = FakeImage(shape)
     img.log = ""
     img.masked = False
     img.mask_arr = None
-    img.minpix_isl = 6
+    img.minpix_isl = minpix_isl
     img.maxpix_isl = N.inf
     img.sky2pix = lambda coord: posn
+    return img
+
+
+def test_coords_to_isl_empty_aperture():
+    # With minpix_isl = 0 an empty aperture passes the size check; it must
+    # still be skipped instead of raising an IndexError.
+    img = make_isl_image((50, 60), (-20.3, 30.0), minpix_isl=0)
+    opts = SimpleNamespace(src_ra_dec=[(0.0, 0.0)], src_radius_pix=5.0)
+    assert Op_islands().coords_to_isl(img, opts) == []
+
+
+def test_coords_to_isl_bbox():
+    # Fractional source position: the island bounding box must be the integer
+    # bounding box of the aperture pixels, expanded by one pixel in Island.
+    shape, posn, radius = (50, 60), (20.4, 30.7), 5.0
+    img = make_isl_image(shape, posn)
     opts = SimpleNamespace(src_ra_dec=[(0.0, 0.0)], src_radius_pix=radius)
 
     isls = Op_islands().coords_to_isl(img, opts)

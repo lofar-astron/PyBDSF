@@ -257,7 +257,7 @@ class Op_islands(Op):
                 aper_mask = labels.astype(bool) & ~mask
             else:
                 aper_mask = labels.astype(bool)
-            if img.minpix_isl <= aper_mask.sum() <= img.maxpix_isl:
+            if aper_mask.any() and img.minpix_isl <= aper_mask.sum() <= img.maxpix_isl:
                 labels[aper_mask] = idx
                 # Use the bounding box of the island pixels, as is done for
                 # detected islands, so that the box matches the mask exactly

@@ -1538,19 +1538,12 @@ def make_src_mask(mask_size, posn_pix, aperture_pix):
     if aperture_pix is None:
         return N.zeros((xsize, ysize), dtype=int)
 
-    # Make subimages
-    xlo = int(posn_pix[0]-int(aperture_pix)-1)
-    if xlo < 0:
-        xlo = 0
-    xhi = int(posn_pix[0]+int(aperture_pix)+1)
-    if xhi > xsize:
-        xhi = xsize
-    ylo = int(posn_pix[1]-int(aperture_pix)-1)
-    if ylo < 0:
-        ylo = 0
-    yhi = int(posn_pix[1]+int(aperture_pix)+1)
-    if yhi > ysize:
-        yhi = ysize
+    # Make subimages. Round outwards, so that the box holds every pixel within
+    # aperture_pix of posn_pix, also for a fractional position or radius.
+    xlo = max(0, int(N.floor(posn_pix[0] - aperture_pix)))
+    xhi = min(xsize, int(N.ceil(posn_pix[0] + aperture_pix)) + 1)
+    ylo = max(0, int(N.floor(posn_pix[1] - aperture_pix)))
+    yhi = min(ysize, int(N.ceil(posn_pix[1] + aperture_pix)) + 1)
 
     mask = N.zeros((xsize, ysize), dtype=int)
     if xhi <= xlo or yhi <= ylo:
