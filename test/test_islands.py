@@ -51,3 +51,31 @@ def test_coords_to_isl_bbox(isl_image):
     assert all(isinstance(v, int) for s in isl.bbox for v in (s.start, s.stop))
     assert isl.size_active == expected.sum()
     assert N.array_equal(~isl.mask_active, expected[tuple(isl.bbox)])
+
+
+@pytest.mark.parametrize("idx", [1, 2])
+def test_coords_to_isl_bbox_masked(isl_image, idx):
+    # Masked pixels at the low x side of the aperture are not part of the
+    # island, so the bounding box must leave them out. Check this for the
+    # first and the second position, since the mask from make_src_mask has
+    # value 1, which is also the label of the first island.
+    shape, posn, radius = (50, 60), (20.4, 30.7), 5.0
+    img = isl_image(shape, posn)
+    img.masked = True
+    img.mask_arr = N.zeros(shape, dtype=bool)
+    img.mask_arr[:18, :] = True
+    opts = SimpleNamespace(src_ra_dec=[(0.0, 0.0)] * idx, src_radius_pix=radius)
+
+    isls = Op_islands().coords_to_isl(img, opts)
+    assert len(isls) == idx
+    isl = isls[-1]
+
+    x, y = N.mgrid[0:shape[0], 0:shape[1]]
+    aperture = (x - posn[0])**2 + (y - posn[1])**2 <= radius**2
+    expected = aperture & ~img.mask_arr
+    assert aperture[:18].any()    # the mask does cut into the aperture
+    xs, ys = N.nonzero(expected)
+    tight = [slice(xs.min(), xs.max() + 1), slice(ys.min(), ys.max() + 1)]
+    assert isl.oldbbox == tight
+    assert isl.size_active == expected.sum()
+    assert N.array_equal(~isl.mask_active, expected[tuple(isl.bbox)])
