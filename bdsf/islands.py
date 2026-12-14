@@ -261,7 +261,7 @@ class Op_islands(Op):
                 labels[aper_mask] = idx
                 # Use the bounding box of the island pixels, as is done for
                 # detected islands, so that the box matches the mask exactly
-                s = list(nd.find_objects(aper_mask.astype(int))[0])
+                s = list(nd.find_objects(aper_mask, max_label=1)[0])
                 isl = Island(image, mask, mean, rms, labels, s, idx, img.pixel_beamarea())
                 res.append(isl)
             else:
