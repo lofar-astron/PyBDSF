@@ -471,7 +471,7 @@ class Op_rmsimage(Op):
                                   '(%.2e, %.2e) Jy/beam' % (rms_min, rms_max))
 
             if img.mean_map_type != 'map':
-                if opts.mean_map == 'zero':
+                if opts.mean_map == 'zero' or img.mean_map_type == 'zero':
                     val = 0.0
                 else:
                     val = cmeans[ipol]
@@ -573,7 +573,7 @@ class Op_rmsimage(Op):
             img.mean_map_type = 'map'
             mylogger.userinfo(mylog, 'Variation in mean image significant')
         else:
-            if img.confused:
+            if img.confused and not img._pi:
                 img.mean_map_type = 'zero'
             else:
                 img.mean_map_type = 'const'
@@ -939,11 +939,10 @@ class Op_rmsimage(Op):
         n_valid_box = method.size - n_msk
         n_unreliable = n_mad + n_std + n_no_estimate
 
+        scale_txt = f"{scale_label}, " if scale_label else ""
         if n_unreliable > 0:
             frac = n_unreliable / n_valid_box
             log = mylog.warning if frac > 0.05 else mylog.info
-            scale_txt = f"{scale_label}, " if scale_label else ""
-
             log('rms/mean map (%sbox %d, step %d): %d of %d boxes containing unmasked pixels (%.1f%%) '
                 'have a less reliable estimate: %d with 6-20 unmasked pixels (median/MAD, '
                 'no small-sample correction), %d with 6-20 unmasked pixels (np.nanstd fallback '
@@ -951,6 +950,12 @@ class Op_rmsimage(Op):
                 'zero variance; filled from neighbouring boxes). %d fully masked boxes are not counted.',
                 scale_txt, BS, SS, n_unreliable, n_valid_box, 100.0 * frac,
                 n_mad, n_std, n_no_estimate, n_msk)
+        elif n_valid_box > 0:
+            mylog.info(
+                'rms/mean map (%sbox %d, step %d): no fallback estimators were needed '
+                'for any of the %d boxes containing unmasked pixels. '
+                '%d fully masked boxes are not counted.',
+                scale_txt, BS, SS, n_valid_box, n_msk)
 
         internal = tuple(coords[:n_internal].T)
         mean_map[internal] = cm[:n_internal]

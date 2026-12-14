@@ -1,4 +1,4 @@
-"""Unit checks for the rank test that decides whether a Gaussian shape can be fitted."""
+"""Unit tests for bdsf/gausfit.py."""
 import numpy as N
 
 from bdsf.gausfit import _can_fit_gaussian_shape, _fit_beam
