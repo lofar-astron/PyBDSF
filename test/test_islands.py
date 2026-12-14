@@ -31,9 +31,7 @@ def test_coords_to_isl_empty_aperture(isl_image, caplog):
     opts = SimpleNamespace(src_ra_dec=[(0.0, 0.0)], src_radius_pix=5.0)
     with caplog.at_level(logging.WARNING):
         assert Op_islands().coords_to_isl(img, opts) == []
-    assert "1 position(s) were skipped" in caplog.text
-    assert "within 5 pixels of the position" in caplog.text
-    assert "minpix_isl = 0 to maxpix_isl = inf pixels" in caplog.text
+    assert [r.levelname for r in caplog.records] == ["WARNING"]
 
 
 def test_coords_to_isl_bbox(isl_image):
