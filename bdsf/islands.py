@@ -257,20 +257,21 @@ class Op_islands(Op):
                 aper_mask = labels.astype(bool) & ~mask
             else:
                 aper_mask = labels.astype(bool)
-            if img.minpix_isl <= aper_mask.sum() <= img.maxpix_isl:
+            if aper_mask.any() and img.minpix_isl <= aper_mask.sum() <= img.maxpix_isl:
                 labels[aper_mask] = idx
-                s = [slice(max(0, isl_posn_pix[0] - isl_radius_pix - 1),
-                     min(image.shape[0], isl_posn_pix[0] + isl_radius_pix + 1)),
-                     slice(max(0, isl_posn_pix[1] - isl_radius_pix - 1),
-                     min(image.shape[1], isl_posn_pix[1] + isl_radius_pix + 1))]
+                # Use the bounding box of the island pixels, as is done for
+                # detected islands, so that the box matches the mask exactly
+                s = list(nd.find_objects(aper_mask, max_label=1)[0])
                 isl = Island(image, mask, mean, rms, labels, s, idx, img.pixel_beamarea())
                 res.append(isl)
             else:
                 skipped += 1
         if skipped:
             mylog.warning(
-                f'While constructing islands from user-supplied source positions, {skipped} position(s) were skipped because the aperture pixel count was '
-                f'outside the allowed range ({img.minpix_isl} to {img.maxpix_isl}). This can happen when an aperture extends beyond the image or contains masked pixels.')
+                f'While constructing islands from user-supplied source positions (src_ra_dec), {skipped} position(s) were skipped. '
+                f'For each of these, the number of usable pixels in its aperture (pixels within {isl_radius_pix:g} pixels of the position '
+                f'that lie inside the image and are not masked) was zero, or outside the allowed island size '
+                f'(minpix_isl = {img.minpix_isl} to maxpix_isl = {img.maxpix_isl} pixels).')
         return res
 
     def setpara_bdsm(self, img, det_file):
