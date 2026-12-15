@@ -484,8 +484,7 @@ class Op_wavelet_atrous(Op):
                 mylog.info('%s %s' % ('Wrote ', img.imagename + '.model_wavelets_component.fits'))
             img.completed_Ops.append('wavelet_atrous')
 
-    def atrous(self, image, filtvec, lpf, j, numcores=1,
-               has_nonfinite=True):
+    def atrous(self, image, filtvec, lpf, j, numcores=1, has_nonfinite=True):
 
         ff = filtvec[:]
         for i in range(1, len(filtvec)):
@@ -498,24 +497,22 @@ class Op_wavelet_atrous(Op):
         if not has_nonfinite:
             return scipy.signal.fftconvolve(image, kern, mode='same')
 
-        # Slow path: use Astropy when invalid pixels are present.
-        # Convert both NaNs and +/-inf to NaN.
-        data = N.asarray(image, dtype=float)
-        data = N.where(N.isfinite(data), data, N.nan)
+        # Slow path: normalized convolution with Astropy-compatible padding.
+        invalid = ~N.isfinite(image)
+
+        # Handle images containing no invalid pixels.
+        if not invalid.any():
+            return scipy.signal.fftconvolve(image, kern, mode='same')
 
         # Handle images containing no valid pixels.
-        if not N.isfinite(data).any():
-            return data
+        if invalid.all():
+            return N.full(image.shape, N.nan, dtype=float)
 
-        im_new = convolve_fft(
-            data,
-            kern,
-            nan_treatment='interpolate',
-            boundary='fill',
-            fill_value=0.0,
-            normalize_kernel=False,
-            allow_huge=True
-        )
+        num = scipy.signal.fftconvolve(N.where(invalid, 0.0, image), kern, mode='same')
+        wt = 1.0 - scipy.signal.fftconvolve(invalid.astype(image.dtype), kern, mode='same')
+
+        with N.errstate(divide='ignore', invalid='ignore'):
+            im_new = num / wt
 
         return im_new
 
