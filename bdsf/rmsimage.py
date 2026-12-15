@@ -14,8 +14,6 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from scipy import interpolate, ndimage
 
-from bdsf import opts
-
 from .image import Op
 from . import const
 from . import mylogger
@@ -653,8 +651,12 @@ class Op_rmsimage(Op):
         """Calls map_2d and checks for problems"""
         mylog = mylogger.logging.getLogger("PyBDSF."+img.log+"Rmsimage.Calcmaps ")
         rms_ok = False
+        opts = img.opts
         kappa = map_opts[0]
-        mean_interp = opts.spline_rank
+        spline_rank = opts.spline_rank
+        # Only the rms map falls back (cubic -> PCHIP -> linear) to avoid negative
+        # values; the mean map keeps the user's spline_rank
+        mean_interp = spline_rank
         cache = {}
         while not rms_ok:
             self.map_2d(data, mean, rms, mask, *map_opts, do_adapt=do_adapt,
@@ -708,66 +710,54 @@ class Op_rmsimage(Op):
                             map_opts = (kappa, img.rms_box, spline_rank)
 
                 else:
-                    # User has specified box size, use order=1 to prevent negatives
-                    if spline_rank > 1:
-                        mylog.warning('Negative values found in rms map interpolated with spline_rank = %i' % spline_rank)
-                        mylog.warning('Using spline_rank = 1 (bilinear interpolation) for the rms map instead; '
-                                      'the mean map keeps spline_rank = %i' % mean_interp)
-                        spline_rank = 1
-                        if do_adapt:
-                            map_opts = (kappa, img.rms_box_bright, spline_rank)
-                        else:
-                            map_opts = (kappa, img.rms_box, spline_rank)
+                    # User has specified box size. Try cubic -> PCHIP -> linear interpolation for the RMS map
+                    if map_opts[2] == 'pchip':
+                        # PCHIP -> Linear
+                        mylog.warning(
+                            'Negative values found after PCHIP interpolation. Switching to linear interpolation for RMS map.'
+                        )
+                        map_opts = (map_opts[0], map_opts[1], 1)
+
+                    elif map_opts[2] > 1:
+                        # Cubic -> PCHIP
+                        mylog.warning(
+                            'Negative values found in RMS map interpolated with spline_rank = %i' % map_opts[2]
+                        )
+
+                        mylog.warning(
+                            'Switching to PCHIP interpolation for RMS map; mean map keeps spline_rank = %i' % mean_interp
+                        )
+                        map_opts = (map_opts[0], map_opts[1], 'pchip')
 
                     else:
-                        # User has specified box size. Try cubic -> PCHIP -> linear interpolation for the RMS map
-                        if map_opts[2] == 'pchip':
-                            # PCHIP -> Linear
-                            mylog.warning(
-                                'Negative values found after PCHIP interpolation. Switching to linear interpolation for RMS map.'
-                            )
-                            map_opts = (map_opts[0], map_opts[1], 1)
+                        # Existing final order=1 handling remains unchanged.
+                        fraction = np.count_nonzero(negative_pixels) / n_valid
 
-                        elif map_opts[2] > 1:
-                            # Cubic -> PCHIP
+                        if fraction < 1e-3:
                             mylog.warning(
-                                'Negative values found in RMS map interpolated with spline_rank = %i' % map_opts[2]
+                                'Trying to interpolate for small fraction (%.2g) of negative rms values' % fraction
                             )
 
-                            mylog.warning(
-                                'Switching to PCHIP interpolation for RMS map; mean map keeps spline_rank = %i' % mean_interp
-                            )
-                            map_opts = (map_opts[0], map_opts[1], 'pchip')
+                            ys, xs = rms.shape
+                            xx, yy = np.meshgrid(np.arange(xs), np.arange(ys))
+                            good = valid_pixels & ~negative_pixels
+                            good_x = xx[good]
+                            good_y = yy[good]
+                            good_v = rms[good]
+                            missing_x = xx[negative_pixels]
+                            missing_y = yy[negative_pixels]
+                            interp_values = interpolate.griddata((good_x, good_y), good_v, (missing_x, missing_y), method='nearest')
+                            rms[missing_y, missing_x] = interp_values
+                            rms_ok = True
 
                         else:
-                            # Existing final order=1 handling remains unchanged.
-                            fraction = np.count_nonzero(negative_pixels) / n_valid
+                            mylog.warning(
+                                'Too many negative values in RMS map, baling out. Map will be found in %s/%s',
+                                img.basedir, img.imagename + '.rmsd_I_FAIL.fits'
+                            )
 
-                            if fraction < 1e-3:
-                                mylog.warning(
-                                    'Trying to interpolate for small fraction (%.2g) of negative rms values' % fraction
-                                )
-
-                                ys, xs = rms.shape
-                                xx, yy = np.meshgrid(np.arange(xs), np.arange(ys))
-                                good = valid_pixels & ~negative_pixels
-                                good_x = xx[good]
-                                good_y = yy[good]
-                                good_v = rms[good]
-                                missing_x = xx[negative_pixels]
-                                missing_y = yy[negative_pixels]
-                                interp_values = interpolate.griddata((good_x, good_y), good_v, (missing_x, missing_y), method='nearest')
-                                rms[missing_y, missing_x] = interp_values
-                                rms_ok = True
-
-                            else:
-                                mylog.warning(
-                                    'Too many negative values in RMS map, baling out. Map will be found in %s/%s',
-                                    img.basedir, img.imagename + '.rmsd_I_FAIL.fits'
-                                )
-
-                                func.write_image_to_file(img.use_io, img.imagename + '.rmsd_I_FAIL.fits', rms, img, img.basedir)
-                                raise RuntimeError('RMS map has negative values')
+                            func.write_image_to_file(img.use_io, img.imagename + '.rmsd_I_FAIL.fits', rms, img, img.basedir)
+                            raise RuntimeError('RMS map has negative values')
             else:
                 rms_ok = True
 
