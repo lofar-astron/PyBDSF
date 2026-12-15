@@ -229,28 +229,10 @@ class Op_islands(Op):
             n_large   = N.count_nonzero(too_large)
             n_no_peak = N.count_nonzero(no_peak)
 
-            # Calculate integrated flux of rejected islands using their bounding boxes.
+            # Calculate integrated flux of rejected islands.
             beamarea = img.pixel_beamarea()
-            rejected_flux = 0.0
-
-            for i in N.flatnonzero(rejected):
-                s = slices[i]
-                if s is None:
-                    continue
-
-                label_box = labels[s]
-                image_box = image[s]
-                mean_box = mean[s]
-
-                valid_flux = (
-                    (label_box == i + 1)
-                    & N.isfinite(image_box)
-                    & N.isfinite(mean_box)
-                )
-
-                rejected_flux += N.sum(
-                    image_box[valid_flux] - mean_box[valid_flux]
-                ) / beamarea
+            rejected_idx = index[rejected]
+            rejected_flux = (nd.sum(image, labels, rejected_idx) - nd.sum(mean, labels, rejected_idx)).sum() / beamarea
 
             mylogger.userinfo(
                 mylogger.logging.getLogger("PyBDSF."+img.log+"Islands"),
