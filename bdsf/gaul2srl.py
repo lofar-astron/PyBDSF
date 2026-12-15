@@ -72,7 +72,7 @@ class Op_gaul2srl(Op):
         flagged_flux = 0.0
         n_flagged_flux_nonfinite = 0
 
-        for _, isl in enumerate(img.islands):
+        for isl in img.islands:
             isl_sources = []
             isl_dsources = []
             g_list = []
