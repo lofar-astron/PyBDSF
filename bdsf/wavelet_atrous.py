@@ -833,6 +833,8 @@ def check_islands_for_overlap(img, wimg):
                             g.island_id = i
                         for dg in isl.dgaul:
                             dg.island_id = i
+                        for fg in isl.fgaul:
+                            fg.island_id = i
                         pyrank[tuple(isl.bbox)][~isl.mask_active] = i
                     img.pyrank = pyrank
                     
