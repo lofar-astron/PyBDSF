@@ -24,9 +24,13 @@ order:
 
 #. Calculates the rms and mean images. The 3-sigma clipped rms and mean are calculated
    inside boxes of defined by the :term:`rms_box` parameter. Optionally, these images can be calculated using
-   adaptive scaling of this box, so that a smaller box (defined the the :term:`rms_box_bright` parameter) is used near bright sources (where strong artifacts are more likely). Intermediate values
-   are calculated using bicubic spline interpolation by default (the order of the spline interpolation can be set with the :term:`spline_rank` parameter). Depending on the resulting statistics (see :ref:`algorithms` for details), we either adopt the rms image or a constant rms
-   in the following analysis.
+   adaptive scaling of this box, so that a smaller box (defined the the :term:`rms_box_bright` parameter) is used near bright sources 
+   (where strong artifacts are more likely). Intermediate values are calculated using spline interpolation by default (bicubic interpolation). 
+   The interpolation order is controlled by the `spline_rank` parameter. For the RMS map, if spline interpolation produces negative values due to overshooting, 
+   PyBDSF automatically retries the interpolation using a two-dimensional PCHIP (Piecewise Cubic Hermite Interpolating Polynomial) interpolator. 
+   If PCHIP interpolation also produces negative values or fails, linear interpolation is used as a final fallback. The mean map continues to use 
+   the interpolation order specified by `spline_rank`. Depending on the resulting statistics (see :ref:`algorithms` for details), we either adopt the rms image 
+   or a constant rms in the following analysis.
 
 #. Identifies islands of contiguous emission. First all pixels greater
    than the pixel threshold are identified. Next, starting from each of these pixels, all contiguous pixels
@@ -597,17 +601,12 @@ The advanced options are:
         value is calculated inside the program.
 
     spline_rank
-        This parameter is an integer (default is 3) that sets the order of the
-        interpolating spline function to interpolate the background rms and mean
-        maps over the entire image.
-
+        This parameter is an integer (default is 3) that sets the order of the initial spline interpolation used to interpolate the background RMS and mean maps.
         .. note::
-
-            Bicubic interpolation (the default) can cause ringing artifacts to
-            appear in the rms and mean maps in regions where sharp changes
-            occur. These artifacts can result in regions with negative values.
-            If you find such artifacts, try changing the :term:`spline_rank`
-            parameter.
+            Higher-order spline interpolation, particularly bicubic interpolation (the default), can produce ringing artifacts and negative values in the RMS map 
+            near regions with sharp intensity variations. To prevent negative RMS values, PyBDSF automatically switches to PCHIP interpolation when negative values 
+            are detected. If PCHIP is unsuccessful, linear interpolation is used as a final fallback. This automatic fallback mechanism applies only to the RMS map; 
+            the mean map retains the interpolation order specified by `spline_rank`.
 
     split_isl
         This parameter is a Boolean (default is ``True``). If ``True``, an

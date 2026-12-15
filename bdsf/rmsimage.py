@@ -126,6 +126,69 @@ def mapcoord_threaded(a, axs, *args, ncores=None, **kwargs):
 
     return output
 
+def mapcoord_pchip(a, axs, ncores=None):
+    """Robust 2D PCHIP interpolation for non-negative RMS maps."""
+
+    a = np.asarray(a, dtype=np.float64)
+
+    # RMS values must be finite and non-negative. Sanitize invalid input values before interpolation.
+    if not np.all(np.isfinite(a)) or np.any(a < 0.0):
+        mylogger.logging.getLogger("PyBDSF.RmsMean").warning("Invalid RMS values supplied to PCHIP; replacing them with zero.")
+        a = np.nan_to_num(a, nan=0.0, posinf=0.0, neginf=0.0)
+        np.maximum(a, 0.0, out=a)
+
+    ny, nx = a.shape
+
+    # X = columns, Y = rows
+    xq = np.nan_to_num(np.asarray(axs[0], dtype=np.float64), nan=0.0, posinf=nx-1, neginf=0.0)
+    yq = np.nan_to_num(np.asarray(axs[1], dtype=np.float64), nan=0.0, posinf=ny-1, neginf=0.0)
+    xq = np.clip(xq, 0.0, nx-1)
+    yq = np.clip(yq, 0.0, ny-1)
+
+    def linear_fallback():
+        result = mapcoord_threaded(a, [xq, yq], order=1, ncores=ncores)
+
+        result = np.asarray(result, dtype=np.float64)
+        result = np.nan_to_num(result, nan=0.0, posinf=0.0, neginf=0.0)
+        np.maximum(result, 0.0, out=result)
+
+        return result
+
+    try:
+        # Interpolation along X
+        if nx > 1:
+            x = np.arange(nx, dtype=np.float64)
+            tmp = interpolate.PchipInterpolator(x, a, axis=1, extrapolate=False)(xq)
+        else:
+            tmp = np.repeat(a, len(xq), axis=1)
+
+        # Interpolation along Y
+        if ny > 1:
+            y = np.arange(ny, dtype=np.float64)
+            result = interpolate.PchipInterpolator(y, tmp, axis=0, extrapolate=False)(yq)
+        else:
+            result = np.repeat(tmp, len(yq), axis=0)
+
+        if not np.all(np.isfinite(result)):
+            raise FloatingPointError("Non-finite PCHIP result")
+
+        tolerance = 64.0 * np.finfo(np.float64).eps * max(float(np.max(a)), 1.0)
+
+        if np.any(result < -tolerance):
+            raise FloatingPointError("Negative PCHIP result")
+
+        np.maximum(result, 0.0, out=result)
+
+        return result
+
+    except Exception as exc:
+        mylogger.logging.getLogger("PyBDSF.RmsMean").warning(
+            "PCHIP failed (%s); falling back to linear interpolation.",
+            exc
+        )
+        return linear_fallback()
+
+
 class Op_rmsimage(Op):
     """Calculate rms & noise maps
 
@@ -657,27 +720,57 @@ class Op_rmsimage(Op):
                             map_opts = (kappa, img.rms_box_bright, spline_rank)
                         else:
                             map_opts = (kappa, img.rms_box, spline_rank)
+
                     else:
-                        # We could be catastrophically wrong, or have a local problem with the
-                        # interpolation. If the latter, we can rescue it by interpolating again
-                        fraction = np.count_nonzero(negative_pixels) / n_valid
-                        if fraction < 1e-3:
-                            mylog.warning('Trying to interpolate for small fraction (%.2g) of negative rms values' % fraction)
-                            ys,xs=rms.shape
-                            xx, yy = np.meshgrid(np.arange(xs), np.arange(ys))
-                            good = valid_pixels & ~negative_pixels
-                            good_x = xx[good]
-                            good_y = yy[good]
-                            good_v = rms[good]
-                            missing_x = xx[negative_pixels]
-                            missing_y = yy[negative_pixels]
-                            interp_values = interpolate.griddata((good_x, good_y), good_v, (missing_x, missing_y), method='nearest')
-                            rms[missing_y, missing_x] = interp_values
-                            rms_ok = True
+                        # User has specified box size
+                        if map_opts[2] == 'pchip':
+                            # PCHIP -> Linear
+                            mylog.warning(
+                                'Negative values found after PCHIP interpolation. Switching to linear interpolation for RMS map.'
+                            )
+                            map_opts = (map_opts[0], map_opts[1], 1)
+
+                        elif map_opts[2] > 1:
+                            # Cubic -> PCHIP
+                            mylog.warning(
+                                'Negative values found in RMS map interpolated with spline_rank = %i' % map_opts[2]
+                            )
+
+                            mylog.warning(
+                                'Switching to PCHIP interpolation for RMS map; mean map keeps spline_rank = %i' % mean_interp
+                            )
+                            map_opts = (map_opts[0], map_opts[1], 'pchip')
+
                         else:
-                            mylog.warning('Too many negative values in RMS map, baling out. Map will be found in %s/%s' % (img.basedir,img.imagename + '.rmsd_I_FAIL.fits'))
-                            func.write_image_to_file(img.use_io, img.imagename + '.rmsd_I_FAIL.fits', rms, img, img.basedir)
-                            raise RuntimeError('RMS map has negative values')
+                            # Existing final order=1 handling remains unchanged.
+                            fraction = np.count_nonzero(negative_pixels) / n_valid
+
+                            if fraction < 1e-3:
+                                mylog.warning(
+                                    'Trying to interpolate for small fraction (%.2g) of negative rms values' % fraction
+                                )
+
+                                ys, xs = rms.shape
+                                xx, yy = np.meshgrid(np.arange(xs), np.arange(ys))
+
+                                good = valid_pixels & ~negative_pixels
+                                good_x = xx[good]
+                                good_y = yy[good]
+                                good_v = rms[good]
+                                missing_x = xx[negative_pixels]
+                                missing_y = yy[negative_pixels]
+                                interp_values = interpolate.griddata((good_x, good_y), good_v, (missing_x, missing_y), method='nearest')
+                                rms[missing_y, missing_x] = interp_values
+                                rms_ok = True
+
+                            else:
+                                mylog.warning(
+                                    'Too many negative values in RMS map, baling out. Map will be found in %s/%s',
+                                    img.basedir, img.imagename + '.rmsd_I_FAIL.fits'
+                                )
+
+                                func.write_image_to_file(img.use_io, img.imagename + '.rmsd_I_FAIL.fits', rms, img, img.basedir)
+                                raise RuntimeError('RMS map has negative values')
             else:
                 rms_ok = True
 
@@ -724,11 +817,14 @@ class Op_rmsimage(Op):
             axes2, mean_map2, rms_map2 = self.rms_mean_map(arr, mask, kappa, box2, ncores, cache=cache, scale_label="large-scale")
 
             # Interpolate to get maps on small scale grid
-            ax2 = [
-                np.interp(a1, a2, np.arange(len(a2)))
-                for a1, a2 in zip(axes, axes2)
-            ][::-1]
-            mapcoord_threaded(rms_map2,  ax2, order=rms_interp, output=out_rms2, ncores=ncores)
+            ax2 = [np.interp(a1, a2, np.arange(len(a2))) for a1, a2 in zip(axes, axes2)][::-1]
+            if rms_interp == 'pchip':
+                out_rms2[:] = mapcoord_pchip(rms_map2, ax2, ncores=ncores)
+            else:
+                mapcoord_threaded(rms_map2, ax2, order=rms_interp, output=out_rms2, ncores=ncores)
+
+                if rms_interp <= 1:
+                    np.maximum(out_rms2, 0.0, out=out_rms2)
             mapcoord_threaded(mean_map2, ax2, order=mean_interp, output=out_mean2, ncores=ncores)
 
             # For each bright source, find nearest points and weight them towards
@@ -771,7 +867,13 @@ class Op_rmsimage(Op):
 
         # Interpolate to image coords
         mylog = mylogger.logging.getLogger(logname+"Rmsimage")
-        mapcoord_threaded(rms_map,  ax, order=rms_interp, output=out_rms, ncores=ncores)
+        if rms_interp == 'pchip':
+            out_rms[:] = mapcoord_pchip(rms_map, ax, ncores=ncores)
+        else:
+            mapcoord_threaded(rms_map, ax, order=rms_interp, output=out_rms, ncores=ncores)
+
+            if rms_interp <= 1:
+                np.maximum(out_rms, 0.0, out=out_rms)
         mapcoord_threaded(mean_map, ax, order=mean_interp, output=out_mean, ncores=ncores)
 
         # Apply mask to mean_map and rms_map by setting masked values to NaN
