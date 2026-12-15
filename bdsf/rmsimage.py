@@ -14,6 +14,8 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from scipy import interpolate, ndimage
 
+from bdsf import opts
+
 from .image import Op
 from . import const
 from . import mylogger
@@ -651,12 +653,8 @@ class Op_rmsimage(Op):
         """Calls map_2d and checks for problems"""
         mylog = mylogger.logging.getLogger("PyBDSF."+img.log+"Rmsimage.Calcmaps ")
         rms_ok = False
-        opts = img.opts
         kappa = map_opts[0]
-        spline_rank = opts.spline_rank
-        # Only the rms map falls back to linear interpolation to avoid negative
-        # values; the mean map keeps the user's spline_rank
-        mean_interp = spline_rank
+        mean_interp = opts.spline_rank
         cache = {}
         while not rms_ok:
             self.map_2d(data, mean, rms, mask, *map_opts, do_adapt=do_adapt,
@@ -722,7 +720,7 @@ class Op_rmsimage(Op):
                             map_opts = (kappa, img.rms_box, spline_rank)
 
                     else:
-                        # User has specified box size
+                        # User has specified box size. Try cubic -> PCHIP -> linear interpolation for the RMS map
                         if map_opts[2] == 'pchip':
                             # PCHIP -> Linear
                             mylog.warning(
@@ -752,7 +750,6 @@ class Op_rmsimage(Op):
 
                                 ys, xs = rms.shape
                                 xx, yy = np.meshgrid(np.arange(xs), np.arange(ys))
-
                                 good = valid_pixels & ~negative_pixels
                                 good_x = xx[good]
                                 good_y = yy[good]
