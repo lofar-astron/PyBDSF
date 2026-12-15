@@ -235,6 +235,17 @@ class Op_islands(Op):
             rejected_flux = (nd.sum(image, labels, rejected_idx) - nd.sum(mean, labels, rejected_idx)).sum() / beamarea
             image_type = ("detection image" if img.log == "Detection image" else "input image")
 
+            bunit = img.header.get('BUNIT')
+            if bunit:
+                flux_unit = bunit.strip()
+                # Convert brightness units to integrated flux units.
+                if flux_unit.lower().endswith('/beam'):
+                    flux_unit = flux_unit[:-5].strip()
+                elif flux_unit.lower().endswith('beam-1'):
+                    flux_unit = flux_unit[:-6].strip()
+            else:
+                flux_unit = 'image units'
+
             mylogger.userinfo(
                 mylogger.logging.getLogger("PyBDSF."+img.log+"Islands"),
                 f"Island candidates rejected by selection cuts ({image_type})",
@@ -242,7 +253,7 @@ class Op_islands(Op):
                 f"below minpix_isl: {n_small}, "
                 f"above maxpix_isl: {n_large}, "
                 f"no pixel above thresh_pix: {n_no_peak}. "
-                f"Total rejected flux: {rejected_flux:.3f} Jy. "
+                f"Total rejected flux: {rejected_flux:.3f} {flux_unit}. "
                 "(Rejection reasons may overlap.)")
             )
 
