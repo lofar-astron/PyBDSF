@@ -233,10 +233,11 @@ class Op_islands(Op):
             beamarea = img.pixel_beamarea()
             rejected_idx = index[rejected]
             rejected_flux = (nd.sum(image, labels, rejected_idx) - nd.sum(mean, labels, rejected_idx)).sum() / beamarea
+            image_type = ("detection image" if img.log == "Detection image" else "input image")
 
             mylogger.userinfo(
                 mylogger.logging.getLogger("PyBDSF."+img.log+"Islands"),
-                "Island candidates rejected by selection cuts",
+                f"Island candidates rejected by selection cuts ({image_type})",
                 (f"{n_rejected} of {count} ({100.0*n_rejected/count:.1f}%): "
                 f"below minpix_isl: {n_small}, "
                 f"above maxpix_isl: {n_large}, "
