@@ -206,7 +206,8 @@ class Opts(object):
     rms_box_log_positions = Any(20,
                              doc = "Maximum number of filled rms/mean map cell positions to log; 'all' logs every position\n"
                                  "Set to a non-negative integer to limit the number of row/column positions in the INFO log, or to 'all' to log every position. "\
-                                 "The total number of filled cells is always logged.")
+                                 "The total number of filled cells is always logged.",
+                             group = "advanced_opts")
     rms_map = Enum(None, True, False,
                              doc = "Background rms map: True => "\
                                  "use 2-D rms map; False => use constant rms; " \
