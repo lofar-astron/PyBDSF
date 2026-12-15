@@ -948,7 +948,8 @@ class Op_rmsimage(Op):
             frac_suspect = n_suspect / n_clipped
             skew_log = mylog.warning if frac_suspect > 0.05 else mylog.info
             skew_log(
-                'rms/mean map (%sbox %d, step %d): %d of %d boxes (%.1f%%) have skew_par > 0.3 (asymmetric pixel distributions). Possible source contamination or non-Gaussian noise.',
+                'rms/mean map (%sbox %d, step %d): %d of %d boxes (%.1f%%) have an asymmetric pixel distribution (|mean - median| > 0.3 sigma after clipping), '
+                'so the median is used instead of the mode as the mean estimate in these boxes. This may indicate contamination by sources or non-Gaussian noise.',
                 scale_txt, BS, SS, n_suspect, n_clipped, 100.0 * frac_suspect
             )
         if n_unreliable > 0:
