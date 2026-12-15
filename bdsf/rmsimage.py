@@ -945,13 +945,11 @@ class Op_rmsimage(Op):
         n_suspect = int(np.count_nonzero(suspect & (method == 0)))
 
         if n_suspect > 0 and n_clipped > 0:
-            mylog.warning(
-                'rms/mean map (%sbox %d, step %d): %d of %d boxes (%.1f%%) '
-                'have skew_par > 0.3 (asymmetric pixel distributions). '
-                'Possible source contamination or non-Gaussian noise.',
-                scale_txt, BS, SS,
-                n_suspect, n_clipped,
-                100.0 * n_suspect / n_clipped
+            frac_suspect = n_suspect / n_clipped
+            skew_log = mylog.warning if frac_suspect > 0.05 else mylog.info
+            skew_log(
+                'rms/mean map (%sbox %d, step %d): %d of %d boxes (%.1f%%) have skew_par > 0.3 (asymmetric pixel distributions). Possible source contamination or non-Gaussian noise.',
+                scale_txt, BS, SS, n_suspect, n_clipped, 100.0 * frac_suspect
             )
         if n_unreliable > 0:
             frac = n_unreliable / n_valid_box
