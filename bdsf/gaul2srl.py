@@ -69,7 +69,8 @@ class Op_gaul2srl(Op):
         n_flagged_gaussians = 0
         n_islands_with_flagged_gaussians = 0
         flag_counts = {}
-        flagged_flux = 0.0
+        flagged_flux_pos = 0.0
+        flagged_flux_neg = 0.0
         n_flagged_flux_nonfinite = 0
 
         for isl in img.islands:
@@ -86,7 +87,10 @@ class Op_gaul2srl(Op):
                     flag_counts[fg.flag] = flag_counts.get(fg.flag, 0) + 1
 
                     if N.isfinite(fg.total_flux):
-                        flagged_flux += fg.total_flux
+                        if fg.total_flux >= 0:
+                            flagged_flux_pos += fg.total_flux
+                        else:
+                            flagged_flux_neg += fg.total_flux
                     else:
                         n_flagged_flux_nonfinite += 1
 
@@ -127,7 +131,8 @@ class Op_gaul2srl(Op):
 
             flux_summary = (
                 f'Summed integrated flux of flagged components: '
-                f'{flagged_flux:.3g} Jy.'
+                f'{flagged_flux_pos:.3g} Jy positive, '
+                f'{flagged_flux_neg:.3g} Jy negative.'
             )
 
             if n_flagged_flux_nonfinite > 0:
