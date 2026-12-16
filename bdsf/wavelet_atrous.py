@@ -100,10 +100,7 @@ class Op_wavelet_atrous(Op):
                         max_isl_dim = isl_dim
                         max_isl_shape = isl.image.shape
                         max_isl_npix = int((~isl.mask_active).sum())  # pixels actually in the island
-                if 0 < max_isl_dim < min(resid.shape) / 3.0:
-                    min_size = max_isl_dim * 4.0
-                else:
-                    min_size = min(resid.shape)
+                min_size = min(max_isl_dim * 4.0, min(resid.shape))
                 if min_size <= l:
                     # Too small for the formula below (it would give jmax < 1 or a
                     # math domain error); use a single scale.
