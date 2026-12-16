@@ -1279,7 +1279,7 @@ class Op_rmsimage(Op):
             import matplotlib.pyplot as plt
             from matplotlib.lines import Line2D
 
-            image = np.asarray(image, dtype=np.float64)
+            image = np.asarray(image, dtype=np.float32)
             if image.ndim != 2:
                 mylog.warning("RMS-box PNG export expects a 2D image plane; skipping plot.")
                 return
