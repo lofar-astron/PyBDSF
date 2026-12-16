@@ -284,6 +284,8 @@ class Op_islands(Op):
         opts['polarisation_do'] = False
         opts['rmsmean_map_filename'] = opts['rmsmean_map_filename_det']
         opts['det_rmsmean_map_filename'] = None
+        opts['save_rms_box_plot'] = False
+        opts['output_all'] = False
 
         ops = []
         for op in chain:
