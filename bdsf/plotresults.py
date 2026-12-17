@@ -12,6 +12,7 @@ if has_pl:
 from . import functions as func
 from .const import fwsig
 import numpy as N
+from .output import ra2hhmmss, dec2ddmmss
 
 
 def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
@@ -354,8 +355,10 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
 
             ax = pl.gca()
             # Display sky coordinates on image axes
-            ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: xy_to_radec_str(x, N.mean(ax.get_ylim()))[0]))
-            ax.yaxis.set_major_formatter(FuncFormatter(lambda y, _: xy_to_radec_str(N.mean(ax.get_xlim()), y)[1]))
+            image_ax = pl.gca()
+            # Display sky coordinates on image axes. Bind the axis to avoid capturing a subsequently reassigned variable.
+            image_ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _, image_ax=image_ax: xy_to_radec_str(x, N.mean(image_ax.get_ylim()))[0]))
+            image_ax.yaxis.set_major_formatter(FuncFormatter(lambda y, _, image_ax=image_ax: xy_to_radec_str(N.mean(image_ax.get_xlim()), y)[1]))
             ax.set_xlabel('Right Ascension')
             ax.set_ylabel('Declination')
             pl.title(titles[i])
@@ -697,9 +700,11 @@ def format_coord_psf_pa(x, y):
 
 def xy_to_radec_str(x, y):
     """Converts x, y in image coords to a sexigesimal string"""
-    from .output import ra2hhmmss, dec2ddmmss
     global pix2sky
     ra, dec = pix2sky([x, y])
+
+    if not N.isfinite(ra) or not N.isfinite(dec):
+        return '', ''
 
     ra = ra2hhmmss(ra)
     sra = str(ra[0]).zfill(2)+':'+str(ra[1]).zfill(2)+':'+str("%.1f" % (ra[2])).zfill(4)
