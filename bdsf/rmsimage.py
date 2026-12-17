@@ -654,8 +654,8 @@ class Op_rmsimage(Op):
         opts = img.opts
         kappa = map_opts[0]
         spline_rank = opts.spline_rank
-        # Only the rms map falls back (cubic -> PCHIP -> linear) to avoid negative
-        # values; the mean map keeps the user's spline_rank
+        # Only the rms map falls back (cubic -> PCHIP, which has its own linear fallback) to avoid negative
+        # values; the mean map keeps the user's spline_rank.
         mean_interp = spline_rank
         cache = {}
         while not rms_ok:
@@ -678,13 +678,9 @@ class Op_rmsimage(Op):
             if np.any(negative_pixels):
                 rms_ok = False
 
-                # First try PCHIP, keeping the original box size.
-                if map_opts[2] == 'pchip':
-                    # PCHIP -> Linear
-                    mylog.warning('Negative values found after PCHIP interpolation. Switching to linear interpolation for RMS map.')
-                    map_opts = (map_opts[0], map_opts[1], 1)
-
-                elif map_opts[2] > 1:
+                # PCHIP never returns negative values (mapcoord_pchip clamps its result and
+                # handles its own linear fallback), so only the cubic case is handled here.
+                if map_opts[2] != 'pchip' and map_opts[2] > 1:
                     # Cubic -> PCHIP
                     mylog.warning('Negative values found in RMS map interpolated with spline_rank = %i' % map_opts[2])
                     mylog.warning('Switching to PCHIP interpolation for RMS map; mean map keeps spline_rank = %i' % mean_interp)
