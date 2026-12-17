@@ -1313,16 +1313,31 @@ class Op_rmsimage(Op):
             if display_limit == 0:
                 display_limit = 1.0
 
-            # Set figure size to match the input image dimensions in pixels.
+            # Keep the image axes at least 600 px wide/high so that labels and
+            # the legend remain readable for small images and cutouts.  The
+            # extra figure area is reserved for decorations rather than taken
+            # from the image axes, so the plotted image is not squeezed by them.
             height_px, width_px = image.T.shape
             dpi = 180
-            fig, ax = plt.subplots(figsize=(width_px / dpi, height_px / dpi), dpi=dpi)
+            plot_scale = max(1.0, 600.0 / min(height_px, width_px))
+            plot_width_px = round(width_px * plot_scale)
+            plot_height_px = round(height_px * plot_scale)
+            left_px, bottom_px, top_px = 85, 100, 55
+            legend_gap_px, legend_width_px, right_px = 30, 480, 40
+            figure_width_px = (left_px + plot_width_px + legend_gap_px + legend_width_px + right_px)
+            figure_height_px = bottom_px + plot_height_px + top_px
+            fig = plt.figure(figsize=(figure_width_px / dpi, figure_height_px / dpi), dpi=dpi)
+            ax = fig.add_axes([
+                left_px / figure_width_px,
+                bottom_px / figure_height_px,
+                plot_width_px / figure_width_px,
+                plot_height_px / figure_height_px,
+            ])
             ax.imshow(display_image.T, origin="lower", interpolation="nearest", cmap="gray", vmin=-display_limit, vmax=display_limit)
             colors = {"RMS": "tab:red", "small scale": "tab:cyan", "large scale": "tab:orange",}
             styles = {"RMS": "dashed", "small scale": "dotted", "large scale": "dashed"}
             widths = {"RMS": 0.55, "small scale": 0.55, "large scale": 0.8}
             legend_handles = []
-            title_parts = []
 
             for label, box in box_info:
                 box_size, box_step = map(int, box)
@@ -1360,15 +1375,17 @@ class Op_rmsimage(Op):
                 ax.hlines(y_lines, -0.5, image.shape[0] - 0.5, color=color, linewidth=linewidth, alpha=0.4, linestyles=linestyle)
                 legend_handles.append(Line2D([0], [0], color=color, linewidth=max(linewidth, 1.5), linestyle=linestyle, alpha=0.4,
                             label="%s: box %d px, step %d px" % (label, box_size, box_step)))
-                title_parts.append("%s (%d, %d px)" % (label, box_size, box_step))
 
             ax.set_xlim(-0.5, image.shape[0] - 0.5)
             ax.set_ylim(-0.5, image.shape[1] - 0.5)
-            ax.set_xlabel("x [pixels]")
-            ax.set_ylabel("y [pixels]")
-            ax.set_title("RMS-box grid: " + "; ".join(title_parts))
-            ax.legend(handles=legend_handles, loc="best", framealpha=0.9)
-            fig.tight_layout()
+            ax.set_xlabel("x [pixels]", fontsize=9, labelpad=6)
+            ax.set_ylabel("y [pixels]", fontsize=9, labelpad=6)
+            ax.tick_params(axis="both", labelsize=8)
+            ax.set_title("RMS-box grid", fontsize=10, pad=8)
+            legend_x = (left_px + plot_width_px + legend_gap_px) / figure_width_px
+            legend_y = (bottom_px + plot_height_px / 2.0) / figure_height_px
+            fig.legend(handles=legend_handles, loc="center left", bbox_to_anchor=(legend_x, legend_y), bbox_transform=fig.transFigure, fontsize=8, framealpha=0.9,
+                borderaxespad=0,)
 
             if img.waveletimage:
                 resdir = os.path.join(img.basedir, "wavelet", "background")
