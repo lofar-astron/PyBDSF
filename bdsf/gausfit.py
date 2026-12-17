@@ -495,10 +495,9 @@ class Op_gausfit(Op):
             ng1 = len(gaul)
             if fitok and len(fgaul) == 0:
                 break
-            # fit_iter uses gaul even when ng1 == 0 (it fits whenever gaul is
-            # non-empty, and in default mode it seeds from gaul[ng1:] on iteration 1).
-            # So only an empty gaul is an empty input. An empty input followed by an
-            # empty output means that the next iteration would repeat the same fit.
+            # fit_iter uses iter only to seed from gaul in default mode, so a fit that
+            # starts from an empty gaul does not depend on iter. An empty input followed
+            # by an empty output means that the next iteration would repeat the same fit.
             if gaul_in_empty and ng1 == 0:
                 if verbose:
                     print('No valid Gaussians found after %i iterations, aborting flag loop.' % iter)
