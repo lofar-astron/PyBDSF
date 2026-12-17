@@ -8,6 +8,7 @@ if has_pl:
     import matplotlib.cm as cm
     from matplotlib.patches import Ellipse
     from matplotlib import collections
+    from matplotlib.ticker import FuncFormatter
 from . import functions as func
 from .const import fwsig
 import numpy as N
@@ -350,7 +351,15 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
             exec(cmd)
             cmd = 'ax' + str(i+1) + '.format_coord = format_coord_'+names[i]
             exec(cmd)
+
+            ax = pl.gca()
+            # Display sky coordinates on image axes
+            ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: xy_to_radec_str(x, N.mean(ax.get_ylim()))[0]))
+            ax.yaxis.set_major_formatter(FuncFormatter(lambda y, _: xy_to_radec_str(N.mean(ax.get_xlim()), y)[1]))
+            ax.set_xlabel('Right Ascension')
+            ax.set_ylabel('Declination')
             pl.title(titles[i])
+
         elif image == 'seds':
             cmd = 'ax' + str(i+1) + ' = pl.subplot(' + str(numx) + \
                 ', ' + str(numy) + ', ' + str(i+1) + ')'
