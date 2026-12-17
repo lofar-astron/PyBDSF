@@ -357,14 +357,23 @@ class Op_spectralindex(Op):
             mean = N.zeros(image.shape[1:], dtype=N.float32)
             rms = N.zeros(image.shape[1:], dtype=N.float32)
             median_rms = N.zeros(nchan)
+
             for ichan in range(nchan):
                 if bar1.started:
                     bar1.increment()
                 dumi = Op_rmsimage()
                 mask = N.isnan(image[ichan])
-                Op_rmsimage.map_2d(dumi, image[ichan], mean, rms, mask, *map_opts)
+                # Same image and mask in both calls below, so box statistics are computed only once
+                cache = {}
+                Op_rmsimage.map_2d(dumi, image[ichan], mean, rms, mask, *map_opts, cache=cache)
+                if (rms < 0.0).any():
+                    # Cubic interpolation can ring near sharp noise gradients (PCHIP never returns negative values)
+                    mylog.warning('Negative values found in rms map of channel %i interpolated with spline_rank = %i' % (ichan, img.opts.spline_rank))
+                    mylog.warning('Switching to PCHIP interpolation for the rms map of this channel; mean map keeps spline_rank = %i' % img.opts.spline_rank)
+                    Op_rmsimage.map_2d(dumi, image[ichan], mean, rms, mask, kappa, img.rms_box, 'pchip', cache=cache, mean_interp=img.opts.spline_rank)
                 rms_spec[ichan,:,:] = rms
                 median_rms[ichan] = N.median(rms)
+
         else:
             rms_spec = N.zeros(image.shape, dtype=N.float32)
             for ichan in range(nchan):
