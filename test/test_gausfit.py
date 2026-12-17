@@ -1,7 +1,11 @@
 """Unit tests for bdsf/gausfit.py."""
-import numpy as N
+from types import SimpleNamespace
 
-from bdsf.gausfit import _can_fit_gaussian_shape, _fit_beam
+import numpy as N
+import pytest
+
+from bdsf.gausfit import Op_gausfit, _can_fit_gaussian_shape, _fit_beam
+from bdsf.opts import Opts
 
 
 def mask_from_active(shape, pixels):
@@ -55,3 +59,39 @@ def test_fit_beam():
     assert _fit_beam(block, beam, true_beam, fix_to_beam=False) == (beam, False)
     # With fix_to_beam the existing behaviour is unchanged.
     assert _fit_beam(line, beam, true_beam, fix_to_beam=True) == (beam, True)
+
+
+@pytest.mark.parametrize("ini_gausfit", ["simple", "default"])
+def test_fit_island_early_stop_repeats(ini_gausfit):
+    """fit_island stops a flag loop once an iteration starts from an empty list
+    and returns no Gaussians. That is only safe if every later iteration would
+    repeat the same fit, so check that here: repeat each fit that started from
+    an empty list at every later iteration, on the same MGFunction, and compare."""
+    image = N.random.default_rng(0).normal(0.0, 1.0, (20, 20)).astype(N.float32)
+    mask = N.zeros(image.shape, dtype=bool)
+    isl = SimpleNamespace(image=image, islmean=0.0, mask_active=mask, rms=1.0,
+                          size_active=mask.size, shape=image.shape, island_id=0,
+                          origin=(0, 0))
+    img = SimpleNamespace(beam=(3.0, 3.0, 0.0), beam2pix=lambda b: b, thresh_pix=5.0,
+                          minpix_isl=6, pixel_beamarea=lambda: 10.0, opts=Opts())
+
+    op = Op_gausfit()
+    fit_iter = op.fit_iter
+    calls = []
+
+    def checked_fit_iter(gaul, ng1, fcn, dof, beam, thr, iter, *args):
+        fitok = fit_iter(gaul, ng1, fcn, dof, beam, thr, iter, *args)
+        calls.append(len(gaul) == 0)
+        if len(gaul) == 0:
+            params = [list(p) for p in fcn.parameters]
+            for later in range(iter + 1, 16):
+                assert fit_iter(gaul, ng1, fcn, dof, beam, thr, later, *args) == fitok
+                assert [list(p) for p in fcn.parameters] == params
+        return fitok
+
+    op.fit_iter = checked_fit_iter
+    op.fit_island(isl, img.opts, img, ini_gausfit=ini_gausfit)
+    # The noise-only island fails every fit and falls through to moment
+    # analysis. Without the early stops, each flag loop would run 15 times.
+    assert any(calls)
+    assert len(calls) < 15

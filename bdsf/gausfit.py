@@ -483,6 +483,7 @@ class Op_gausfit(Op):
             iter += 1
             if verbose:
                 print('In Gaussian flag loop, iter =', iter)
+            gaul_in_empty = len(gaul) == 0
             fitok = self.fit_iter(gaul, ng1, fcn, dof, beam, thr_fit, iter, ini_gausfit, ngmax, verbose, g3_only)
             if verbose:
                 print('Calling flag_gaussians')
@@ -493,6 +494,13 @@ class Op_gausfit(Op):
                 print('Leaving flag_gaussians')
             ng1 = len(gaul)
             if fitok and len(fgaul) == 0:
+                break
+            # fit_iter uses iter only to seed from gaul in default mode, so a fit that
+            # starts from an empty gaul does not depend on iter. An empty input followed
+            # by an empty output means that the next iteration would repeat the same fit.
+            if gaul_in_empty and ng1 == 0:
+                if verbose:
+                    print('No valid Gaussians found after %i iterations, aborting flag loop.' % iter)
                 break
         if (not fitok or len(gaul) == 0) and ini_gausfit != 'simple':
             if verbose:
@@ -510,12 +518,18 @@ class Op_gausfit(Op):
             # result should be returned.
             while iter < 15:
                 iter += 1
+                gaul_in_empty = len(gaul) == 0
                 fitok = self.fit_iter(gaul, ng1, fcn, dof, beam, thr_fit, iter, 'simple', ngmax, verbose, g3_only)
                 gaul, fgaul = self.flag_gaussians(fcn.parameters, opts,
                                                   beam, thr_flag, peak, shape, isl.mask_active,
                                                   fit_image, fitok)
                 ng1 = len(gaul)
                 if fitok and len(fgaul) == 0:
+                    break
+                # An empty input followed by an empty output means that the next iteration would repeat the same fit.
+                if gaul_in_empty and ng1 == 0:
+                    if verbose:
+                        print('No valid Gaussians found after %i iterations, aborting simple-method loop.' % iter)
                     break
 
         island_modified = None
@@ -537,6 +551,7 @@ class Op_gausfit(Op):
                 ngmax = 25
                 while iter < 15:
                     iter += 1
+                    gaul_in_empty = len(gaul) == 0
                     fitok = self.fit_iter(gaul, ng1, fcn, dof, beam, thr_fit, iter, 'simple', ngmax, verbose, g3_only)
                     gaul, fgaul = self.flag_gaussians(fcn.parameters, opts,
                                                       beam, thr_flag, peak, shape, sm_isl,
@@ -544,7 +559,12 @@ class Op_gausfit(Op):
                     ng1 = len(gaul)
                     if fitok and len(fgaul) == 0:
                         break
-        
+                    # An empty input followed by an empty output means that the next iteration would repeat the same fit.
+                    if gaul_in_empty and ng1 == 0:
+                        if verbose:
+                            print('No valid Gaussians found after %i iterations, aborting shrunk-island loop.' % iter)
+                        break
+
         if (not fitok or len(gaul) == 0):
             lg_isl = nd.binary_erosion(isl.mask_active, border_value=1)
             if N.sum(~lg_isl) >= img.minpix_isl:
@@ -562,12 +582,18 @@ class Op_gausfit(Op):
                 ngmax = 25
                 while iter < 15:
                     iter += 1
+                    gaul_in_empty = len(gaul) == 0
                     fitok = self.fit_iter(gaul, ng1, fcn, dof, beam, thr_fit, iter, 'simple', ngmax, verbose, g3_only)
                     gaul, fgaul = self.flag_gaussians(fcn.parameters, opts,
                                                       beam, thr_flag, peak, shape, lg_isl,
                                                       fit_image, fitok)
                     ng1 = len(gaul)
                     if fitok and len(fgaul) == 0:
+                        break
+                    # An empty input followed by an empty output means that the next iteration would repeat the same fit.
+                    if gaul_in_empty and ng1 == 0:
+                        if verbose:
+                            print('No valid Gaussians found after %i iterations, aborting expanded-island loop.' % iter)
                         break
 
         if verbose and island_modified is not None and fitok and len(gaul) > 0:
