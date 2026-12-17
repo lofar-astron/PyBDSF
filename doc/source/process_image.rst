@@ -602,7 +602,9 @@ The advanced options are:
 
     spline_rank
         This parameter is an integer (default is 3) that sets the order of the initial spline interpolation used to interpolate the background RMS and mean maps.
+
         .. note::
+
             Higher-order spline interpolation, particularly bicubic interpolation (the default), can produce ringing artifacts and negative values in the RMS map 
             near regions with sharp intensity variations. To prevent negative RMS values, PyBDSF automatically switches to PCHIP interpolation when negative values 
             are detected. If PCHIP is unsuccessful, linear interpolation is used as a final fallback. This automatic fallback mechanism applies only to the RMS map; 
