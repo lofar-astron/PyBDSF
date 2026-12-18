@@ -347,10 +347,23 @@ class Op_rmsimage(Op):
                     and ((opts.rms_map is not False) or
                         (opts.mean_map not in ['zero', 'const']))
                     and img.rms_box[0] > min(image.shape)/4.0):
-            # rms box is too large - just use constant rms and mean
+                # rms box is too large - just use constant rms and mean
                 self.output_rmsbox_size(img)
-                mylogger.userinfo(mylog, 'Size of rms_box larger than 1/4 of image size')
-                mylogger.userinfo(mylog, 'Using constant background rms and mean')
+
+                if opts.rms_map is True or opts.mean_map == 'map':
+                    mylog.warning(
+                        'Cannot compute the requested RMS/mean map: rms_box size '
+                        '(%d pixels) is larger than 1/4 of the image size (%d pixels). '
+                        'Using constant background RMS and mean instead.',
+                        img.rms_box[0], min(image.shape)
+                    )
+                else:
+                    mylog.warning(
+                        'rms_box size (%d pixels) is larger than 1/4 of the image size '
+                        '(%d pixels). Using constant background RMS and mean instead.',
+                        img.rms_box[0], min(image.shape)
+                    )
+
                 img.use_rms_map = False
                 img.mean_map_type = 'const'
             else:
