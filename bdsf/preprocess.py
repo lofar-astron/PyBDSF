@@ -73,7 +73,9 @@ class Op_preprocess(Op):
             image = ch0images[ipol]
 
             ### basic stats
-            mean, rms, cmean, crms, cnt = bstat(image, mask, kappa)
+            stats = bstat(image, mask, kappa)
+            mean, rms, cmean, crms, cnt = (stats.raw_mean, stats.raw_rms,
+                                           stats.mean, stats.rms, stats.niter)
             if cnt > 198:
                 mylog.warning(
                     'Sigma clipping for Stokes %s required %d iterations. '

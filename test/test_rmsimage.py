@@ -98,3 +98,17 @@ def test_fill_matches_reference(shape, kind):
     assert filled.dtype == N.float32
     assert N.isfinite(filled).all()
     N.testing.assert_allclose(filled, expected, rtol=1e-6)
+
+
+@pytest.mark.parametrize("use_mask", [False, True])
+def test_for_masked_mp_flags_skewed_box(use_mask):
+    """suspect is True only for the box where bstat used the median."""
+    rng = N.random.default_rng(3)
+    arr = N.hstack([rng.normal(0.0, 1.0, (50, 50)),
+                    rng.exponential(1.0, (50, 50))**2])
+    mask = N.zeros(arr.shape, dtype=bool) if use_mask else None
+    op = Op_rmsimage()
+    *_, method, suspect = op.for_masked_mp(mask, arr, (0, 50, 0, 50), 3.0)
+    assert method == 0 and suspect is False
+    *_, method, suspect = op.for_masked_mp(mask, arr, (0, 50, 50, 100), 3.0)
+    assert method == 0 and suspect is True
