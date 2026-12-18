@@ -452,7 +452,10 @@ def on_press(event):
         for axindx, ax in enumerate(axes_list):
             if isinstance(images[axindx], N.ndarray):
                 im = ax.get_images()[0]
-                im.set_clim(vmin, vmax)
+                if 'PSF' in ax.get_title():
+                    im.autoscale()
+                else:
+                    im.set_clim(vmin, vmax)
         vmin_cur = vmin
         vmax_cur = vmax
         pl.draw()
@@ -500,7 +503,7 @@ def on_press(event):
             return
         axes_list = fig.get_axes()
         for axindx, ax in enumerate(axes_list):
-            if isinstance(images[axindx], N.ndarray):
+            if isinstance(images[axindx], N.ndarray) and 'PSF' not in ax.get_title():
                 im = ax.get_images()[0]
                 im.set_clim(minscl, maxscl)
         vmin_cur = minscl
