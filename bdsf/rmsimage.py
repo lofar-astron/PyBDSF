@@ -948,9 +948,9 @@ class Op_rmsimage(Op):
             frac_suspect = n_suspect / n_clipped
             skew_log = mylog.warning if frac_suspect > 0.05 else mylog.info
             skew_log(
-                'rms/mean map (%sbox %d, step %d): %d of %d boxes (%.1f%%) have an asymmetric pixel distribution (|mean - median| > 0.3 sigma after clipping), '
+                'rms/mean map (%sbox %d, step %d): %d of %d boxes (%.1f%%) have an asymmetric pixel distribution (|mean - median| > %g sigma after clipping), '
                 'so the median is used instead of the mode as the mean estimate in these boxes. This may indicate contamination by sources or non-Gaussian noise.',
-                scale_txt, BS, SS, n_suspect, n_clipped, 100.0 * frac_suspect
+                scale_txt, BS, SS, n_suspect, n_clipped, 100.0 * frac_suspect, func.SKEW_THRESHOLD
             )
         if n_unreliable > 0:
             frac = n_unreliable / n_valid_box
@@ -1020,7 +1020,8 @@ class Op_rmsimage(Op):
                     2 = no estimate, 3 = fully masked,
                     4 = standard deviation fallback when MAD == 0),
                     see for_masked_mp()
-            suspect: boolean array indicating boxes with skew_par > 0.3
+            suspect: boolean array indicating boxes where bstat used the median
+                     as the mean estimate (see func.BStat.used_median)
         """
         nbox = len(ind_list)
 
@@ -1144,8 +1145,8 @@ class Op_rmsimage(Op):
         method = 0
         suspect = False
         if mask is None:
-            _, _, cm, cr, cnt, skew_par = func.bstat(arr[a:b, c:d], mask, kappa, return_skew=True)
-            suspect = skew_par > 0.3
+            stats = func.bstat(arr[a:b, c:d], mask, kappa)
+            cm, cr, cnt, suspect = stats.mean, stats.rms, stats.niter, stats.used_median
         else:
             mask_win = mask[a:b, c:d]
             data_win = arr[a:b, c:d]
@@ -1155,8 +1156,8 @@ class Op_rmsimage(Op):
             npix_unmasked = valid_pixels.size
 
             if npix_unmasked > 20: # find clipped mean/rms
-                _, _, cm, cr, cnt, skew_par = func.bstat(data_win, ~valid, kappa, return_skew=True)
-                suspect = skew_par > 0.3
+                stats = func.bstat(data_win, ~valid, kappa)
+                cm, cr, cnt, suspect = stats.mean, stats.rms, stats.niter, stats.used_median
 
             elif npix_unmasked > 5:
                 method = 1

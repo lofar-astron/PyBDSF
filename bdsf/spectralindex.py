@@ -247,7 +247,7 @@ class Op_spectralindex(Op):
         """
         # crms_rms and median dont include rms=0 channels
         nchan = len(crms)
-        mean, rms, cmean, crms_rms, cnt = func.bstat(crms, zeroflags, cutoff)
+        crms_rms = func.bstat(crms, zeroflags, cutoff).rms
         zeroind = N.where(crms==0)[0]
         median = N.median(N.delete(crms, zeroind))
         badind = N.where(N.abs(N.delete(crms, zeroind) - median)/crms_rms >=cutoff)[0]
