@@ -87,17 +87,61 @@ class Op_islands(Op):
             img.detection_mean_arr = det_img.mean_arr
             img.detection_rms_arr = det_img.rms_arr
 
-            # Run through islands and correct the image and rms, mean and max values
+            # Reconstruct islands using measurement-image data and masks
             corr_islands = []
             mean_map = img.mean_arr
             rms_map = img.rms_arr
-            for i, isl in enumerate(det_img.islands):
-                islcp = isl.copy(img.pixel_beamarea(), image=ch0_map[tuple(isl.bbox)], mean=mean_map[tuple(isl.bbox)], rms=rms_map[tuple(isl.bbox)])
-                islcp.island_id = i
+            primary_mask = img.mask_arr
+            skipped = 0
+
+            for isl in det_img.islands:
+
+                bbox = tuple(isl.bbox)
+                # Extract measurement-image data
+                image_patch = ch0_map[bbox]
+                mean_patch = mean_map[bbox]
+                rms_patch = rms_map[bbox]
+                # Identify invalid measurement pixels
+                invalid = ~N.isfinite(image_patch)
+                invalid |= ~N.isfinite(mean_patch)
+                # Include the primary image mask
+                if primary_mask is not None:
+                    invalid |= primary_mask[bbox]
+
+                # Combine detection and measurement masks
+                active_mask = isl.mask_active.copy()
+                active_mask |= invalid
+                noisy_mask = isl.mask_noisy.copy()
+                noisy_mask |= invalid
+
+                # Skip islands without valid measurement pixels
+                if not N.any(~active_mask):
+                    skipped += 1
+                    continue
+
+                # Create corrected island
+                islcp = isl.copy(img.pixel_beamarea(), image=image_patch, mean=mean_patch, rms=rms_patch, mask_active=active_mask, mask_noisy=noisy_mask)
+                islcp.island_id = len(corr_islands)
                 corr_islands.append(islcp)
+
             img.islands = corr_islands
             img.nisl = len(img.islands)
-            img.pyrank = det_img.pyrank
+
+            if skipped:
+                mylog.warning(
+                    "%d detection islands have no valid pixels in the "
+                    "measurement image and were discarded.",
+                    skipped
+                )
+
+            # Rebuild pyrank using corrected measurement-image masks
+            pyrank = N.full(ch0_shape, -1, dtype=N.int32)
+
+            for isl in img.islands:
+                region = pyrank[tuple(isl.bbox)]
+                region[~isl.mask_active] = isl.island_id
+
+            img.pyrank = pyrank
             img.minpix_isl = det_img.minpix_isl
 
             if opts.savefits_det_rmsim or opts.output_all:
@@ -477,21 +521,24 @@ class Island(object):
         ebbox = [__expand(b, shape[i]) for i, b in enumerate(bbox)]
         return ebbox
 
-    def copy(self, pixel_beamarea, image=None, mean=None, rms=None):
-        mask = self.mask_active
-        noise_mask = self.mask_noisy
+    def copy(self, pixel_beamarea, image=None, mean=None, rms=None, mask_active=None, mask_noisy=None):
+
         if image is None:
             image = self.image
-        if mean is None:
-            mean = N.zeros(mask.shape, dtype=N.float32) + self.mean
-        if rms is None:
-            rms = N.zeros(mask.shape, dtype=N.float32) + self.rms
 
-        bbox = self.bbox
-        idx = self.oldidx
-        origin = self.origin
-        return Island(image, mask, mean, rms, None, bbox, idx, pixel_beamarea,
-                      origin=origin, noise_mask=noise_mask, copy=True)
+        if mean is None:
+            mean = N.zeros(self.mask_active.shape, dtype=N.float32) + self.mean
+
+        if rms is None:
+            rms = N.zeros(self.mask_active.shape, dtype=N.float32) + self.rms
+
+        if mask_active is None:
+            mask_active = self.mask_active
+
+        if mask_noisy is None:
+            mask_noisy = self.mask_noisy
+
+        return Island(image, mask_active, mean, rms, None, self.bbox, self.oldidx, pixel_beamarea, origin=self.origin, noise_mask=mask_noisy, copy=True)
 
     def get_border(self):
         """ From all valid island pixels, generate the border."""
