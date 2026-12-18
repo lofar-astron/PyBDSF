@@ -176,17 +176,17 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
             if psf_major:
                 img_psf_maj = img.psf_vary_maj_arr*fwsig
                 images.append(img_psf_maj)
-                titles.append('PSF Major Axis FWHM (pixels)')
+                titles.append('PSF Major Axis FWHM (arcsec)')
                 names.append('psf_maj')
             if psf_minor:
                 img_psf_min = img.psf_vary_min_arr*fwsig
                 images.append(img_psf_min)
-                titles.append('PSF Minor Axis FWHM (pixels)')
+                titles.append('PSF Minor Axis FWHM (arcsec)')
                 names.append('psf_min')
             if psf_pa:
                 img_psf_pa = img.psf_vary_pa_arr
                 images.append(img_psf_pa)
-                titles.append('PSF Pos. Angle FWhM (degrees)')
+                titles.append('PSF Position Angle (deg east of north)')
                 names.append('psf_pa')
 
     if images == []:
@@ -260,7 +260,7 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
                 island_offsets_y = []
                 border_color = []
                 ax = pl.gca()
-                for iisl, isl in enumerate(img.islands):
+                for _, isl in enumerate(img.islands):
                     xb, yb = isl.border
                     if hasattr(isl, '_pi'):
                         for c in range(len(xb)):
@@ -682,7 +682,7 @@ def format_coord_psf_pa(x, y):
     """Custom coordinate format for PSF pos. ang. image"""
     global img_psf_pa
     im = img_psf_pa
-    coord_str = make_coord_str(x, y, im, unit='degrees')
+    coord_str = make_coord_str(x, y, im, unit='deg')
     return coord_str
 
 
@@ -725,8 +725,7 @@ def plot_sed(src, ax):
     ey = N.array(src.specin_fluxE)
     x = N.array(src.specin_freq)
     ax.errorbar(N.log10(x/1e6), N.log10(y), yerr=(ey/y)/N.log(10), fmt='bo')
-    ax.plot(N.log10(x/1e6), N.log10(norm)+N.log10(x/src.specin_freq0)*spin,
-            '-g', label="alpha = %.2f" % (spin,))
+    ax.plot(N.log10(x/1e6), N.log10(norm)+N.log10(x/src.specin_freq0)*spin, '-g', label="alpha = %.2f" % (spin,))
     pos = sky2pix(src.posn_sky_centroid)
     xpos = int(pos[0])
     ypos = int(pos[1])
