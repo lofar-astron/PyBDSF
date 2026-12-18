@@ -565,27 +565,28 @@ def on_press(event):
         ymax = max(0, min(img_ch0.shape[1], y_end))
 
         flux = N.nansum(img_ch0[xmin:xmax, ymin:ymax])/pixels_per_beam
-        mask = N.isnan(img_ch0[xmin:xmax, ymin:ymax])
-        num_pix_unmasked = float(N.size(N.where(mask == False), 1))
-        mean_rms = N.nansum(img_rms[xmin:xmax, ymin:ymax])/num_pix_unmasked
+
+        ch0_region = img_ch0[xmin:xmax, ymin:ymax]
+        rms_region = img_rms[xmin:xmax, ymin:ymax]
+        valid = N.isfinite(ch0_region) & N.isfinite(rms_region)
+        if N.any(valid):
+            mean_rms = N.mean(rms_region[valid])
+        else:
+            mean_rms = N.nan
+
         mean_map_flux = N.nansum(img_mean[xmin:xmax, ymin:ymax])/pixels_per_beam
         if img_gaus_mod is None:
             gaus_mod_flux = 0.0
         else:
             gaus_mod_flux = N.nansum(img_gaus_mod[xmin:xmax, ymin:ymax])/pixels_per_beam
         print('Visible region (%i:%i, %i:%i) :' % (xmin, xmax, ymin, ymax))
-        print('  ch0 flux density from sum of pixels ... : %f Jy'
-              % (flux,))
-        print('  Background mean map flux density ...... : %f Jy'
-              % (mean_map_flux,))
-        print('  Gaussian model flux density ........... : %f Jy'
-              % (gaus_mod_flux,))
+        print('  ch0 flux density from sum of pixels ... : %f Jy' % (flux,))
+        print('  Background mean map flux density ...... : %f Jy' % (mean_map_flux,))
+        print('  Gaussian model flux density ........... : %f Jy' % (gaus_mod_flux,))
         if img_shap_mod is not None:
             shap_mod_flux = N.nansum(img_shap_mod[xmin:xmax, ymin:ymax])/pixels_per_beam
-            print('  Shapelet model flux density ........... : %f Jy'
-                  % (shap_mod_flux,))
-        print('  Mean rms (from rms map) ............... : %f Jy/beam'
-              % (mean_rms,))
+            print('  Shapelet model flux density ........... : %f Jy' % (shap_mod_flux,))
+        print('  Mean rms (from rms map) ............... : %f Jy/beam' % (mean_rms,))
     if event.key == 'n':
         # Show/Hide island numbers
         if markers:
