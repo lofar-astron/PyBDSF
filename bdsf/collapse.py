@@ -204,10 +204,8 @@ def chan_stats(img, kappa):
             if immask.all():
                 m, r, cm, cr = 0, 0, 0, 0
             else:
-                if immask.any():
-                    m, r, cm, cr, cnt = func.bstat(im, immask, kappa)
-                else:
-                    m, r, cm, cr, cnt = func.bstat(im, None, kappa)
+                stats = func.bstat(im, immask if immask.any() else None, kappa)
+                m, r, cm, cr = stats.raw_mean, stats.raw_rms, stats.mean, stats.rms
         else:
             m, r, cm, cr = 0, 0, 0, 0
         mean.append(m); rms.append(r); cmean.append(cm); crms.append(cr)

@@ -214,12 +214,48 @@ class Op_islands(Op):
         sig = (image - mean) > thresh_pix * rms
         sig_counts = nd.sum(sig, labels, index)
 
-        # Apply island size and peak significance cuts.
-        valid_islands = (
-            (isl_sizes >= img.minpix_isl) &
-            (isl_sizes <= img.maxpix_isl) &
-            (sig_counts > 0)
-        )
+        too_small = isl_sizes < img.minpix_isl
+        too_large = isl_sizes > img.maxpix_isl
+        no_peak = sig_counts == 0
+
+        rejected = too_small | too_large | no_peak
+        valid_islands = ~rejected
+
+        # Report the number of rejected island candidates.
+        n_rejected = N.count_nonzero(rejected)
+
+        if n_rejected > 0:
+            n_small   = N.count_nonzero(too_small)
+            n_large   = N.count_nonzero(too_large)
+            n_no_peak = N.count_nonzero(no_peak)
+
+            # Calculate integrated flux of rejected islands.
+            beamarea = img.pixel_beamarea()
+            rejected_idx = index[rejected]
+            rejected_flux = (nd.sum(image, labels, rejected_idx) - nd.sum(mean, labels, rejected_idx)).sum() / beamarea
+            image_type = ("detection image" if img.log == "Detection image" else "input image")
+
+            bunit = img.header.get('BUNIT')
+            if bunit:
+                flux_unit = bunit.strip()
+                # Convert brightness units to integrated flux units.
+                if flux_unit.lower().endswith('/beam'):
+                    flux_unit = flux_unit[:-5].strip()
+                elif flux_unit.lower().endswith('beam-1'):
+                    flux_unit = flux_unit[:-6].strip()
+            else:
+                flux_unit = 'image units'
+
+            mylogger.userinfo(
+                mylogger.logging.getLogger("PyBDSF."+img.log+"Islands"),
+                f"Island candidates rejected by selection cuts ({image_type})",
+                (f"{n_rejected} of {count} ({100.0*n_rejected/count:.1f}%): "
+                f"below minpix_isl: {n_small}, "
+                f"above maxpix_isl: {n_large}, "
+                f"no pixel above thresh_pix: {n_no_peak}. "
+                f"Total rejected flux: {rejected_flux:.3f} {flux_unit}. "
+                "(Rejection reasons may overlap.)")
+            )
 
         res = []
         for i, s in enumerate(slices):
