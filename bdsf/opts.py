@@ -942,6 +942,9 @@ class Opts(object):
     savefits_rmsim = Bool(False,
                              doc = "Save background rms image as fits file",
                              group = "output_opts")
+    save_rms_box_plot = Bool(False,
+                         doc = "Save a PNG plot of the RMS-box grid",
+                         group = "output_opts")
     savefits_meanim = Bool(False,
                              doc = "Save background mean image as fits file",
                              group = "output_opts")

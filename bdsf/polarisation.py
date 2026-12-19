@@ -480,6 +480,8 @@ class Op_polarisation(Op):
         opts['filename'] = ''
         opts['detection_image'] = ''
         opts['output_all'] = False
+        # The PI pass shares the Stokes I output path; do not overwrite its plot.
+        opts['save_rms_box_plot'] = False
 
         ops = []
         for op in chain:
