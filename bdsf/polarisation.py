@@ -73,6 +73,7 @@ class Op_polarisation(Op):
                 # Set up image object for PI image.
                 pi_chain, pi_opts = self.setpara_bdsm(img)
                 pimg = Image(pi_opts)
+                pimg.header = img.header
                 pimg.beam = img.beam
                 pimg.pixel_beam = img.pixel_beam
                 pimg.pixel_beamarea = img.pixel_beamarea
