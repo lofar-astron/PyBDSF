@@ -71,6 +71,7 @@ class Op_islands(Op):
             det_chain, det_opts = self.setpara_bdsm(img, opts.detection_image)
             det_img = Image(det_opts)
             det_img.log = 'Detection image'
+            det_img._skip_rms_box_plot = True
             success = _run_op_list(det_img, det_chain)
             if not success:
                 return
@@ -321,7 +322,6 @@ class Op_islands(Op):
         opts['rmsmean_map_filename'] = opts['rmsmean_map_filename_det']
         opts['det_rmsmean_map_filename'] = None
         opts['save_rms_box_plot'] = False
-        opts['output_all'] = False
 
         ops = []
         for op in chain:
