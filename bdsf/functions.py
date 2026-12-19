@@ -1,4 +1,20 @@
 import numpy as N
+from typing import NamedTuple
+
+# bstat uses the median instead of the mode as the mean estimate when
+# |mean - median| / sigma of the clipped sample exceeds this value.
+SKEW_THRESHOLD = 0.3
+
+
+class BStat(NamedTuple):
+    """Result of bstat. Read the fields by name, not by unpacking."""
+    raw_mean: float     # mean of all valid pixels
+    raw_rms: float      # rms of all valid pixels
+    mean: float         # clipped mean: the mode, or the median when skewed
+    rms: float          # clipped rms
+    niter: int          # number of clipping iterations
+    skew: float         # |mean - median| / sigma of the clipped sample
+    used_median: bool   # True when skew > SKEW_THRESHOLD
 
 def residual_sumsq_in_sigma(resid, mean, rms):
     """Return (sum of z, sum of z**2, number of valid pixels)."""
@@ -1505,6 +1521,10 @@ def ch0_aperture_flux(img, posn_pix, aperture_pix):
 
     mean = img.mean_arr
     rms = img.rms_arr
+    if xhi <= xlo or yhi <= ylo:
+        # Aperture lies entirely outside the image. Without this check, a
+        # negative upper bound would make the slices below wrap around.
+        return [0.0, 0.0]
     aper_im = ch0[int(xlo):int(xhi), int(ylo):int(yhi)] - mean[int(xlo):int(xhi), int(ylo):int(yhi)]
     aper_rms = rms[int(xlo):int(xhi), int(ylo):int(yhi)]
     posn_pix_new = [
@@ -1552,6 +1572,9 @@ def make_src_mask(mask_size, posn_pix, aperture_pix):
     yhi = min(ysize, int(N.ceil(posn_pix[1] + aperture_pix)) + 1)
 
     mask = N.zeros((xsize, ysize), dtype=int)
+    if xhi <= xlo or yhi <= ylo:
+        # Aperture lies entirely outside the image
+        return mask
     posn_pix_new = [posn_pix[0]-xlo, posn_pix[1]-ylo]
     submask_xsize = xhi - xlo
     submask_ysize = yhi - ylo
@@ -1681,6 +1704,10 @@ def bstat(indata, mask, kappa_npixbeam):
     """Uses the PySE method for calculating the clipped mean and rms of an array.
     This method is superior to the c++ bstat routine (see section 2.7.3 of
     http://dare.uva.nl/document/174052 for details).
+
+    Returns a BStat named tuple. Its clipped mean is the mode
+    (2.5*median - 1.5*mean), or the median when the clipped sample is skewed
+    (skew > SKEW_THRESHOLD); used_median tells which one was used.
     """
     import numpy
     from scipy.special import erf, erfcinv
@@ -1698,7 +1725,7 @@ def bstat(indata, mask, kappa_npixbeam):
 
     skpix.sort()
     ct = skpix.size
-    iter = 0
+    niter = 0
     c1 = 1.0
     c2 = 0.0
     maxiter = 200
@@ -1707,7 +1734,7 @@ def bstat(indata, mask, kappa_npixbeam):
     d2 = (skpix-m_raw)**2
     r_raw = (d2.sum()/(ct-1))**0.5
 
-    while (c1 >= c2) and (iter < maxiter):
+    while (c1 >= c2) and (niter < maxiter):
         npix = skpix.size
         if kappa_npixbeam > 0.0:
             kappa = kappa_npixbeam
@@ -1719,7 +1746,7 @@ def bstat(indata, mask, kappa_npixbeam):
             kappa = numpy.fmax(kappa, 3.0)
         lastct = ct
         medval = skpix[npix//2] if npix % 2 else 0.5*(skpix[npix//2-1] + skpix[npix//2])
-        if iter == 0:
+        if niter == 0:
             sig = r_raw
         else:
             m_new = numpy.mean(skpix)
@@ -1734,7 +1761,7 @@ def bstat(indata, mask, kappa_npixbeam):
 
         c1 = abs(ct - lastct)
         c2 = converge_num * lastct
-        iter += 1
+        niter += 1
 
     mean  = numpy.mean(skpix)
     n2 = skpix.size
@@ -1747,15 +1774,14 @@ def bstat(indata, mask, kappa_npixbeam):
         raise RuntimeError("A region with an unphysical rms value has been found. "
             "Please check the input image.")
 
-    if skew_par <= 0.3:
-        m = mode
-    else:
-        m = median
+    used_median = bool(skew_par > SKEW_THRESHOLD)
+    m = median if used_median else mode
 
     r1 = numpy.sqrt(2.0*numpy.pi)*erf(kappa/numpy.sqrt(2.0))
     r = numpy.sqrt(sigma**2 * (r1 / (r1 - 2.0*kappa*numpy.exp(-kappa**2/2.0))))
 
-    return m_raw, r_raw, m, r, iter
+    return BStat(raw_mean=m_raw, raw_rms=r_raw, mean=m, rms=r, niter=niter,
+                 skew=skew_par, used_median=used_median)
 
 
 def set_up_output_paths(opts):
