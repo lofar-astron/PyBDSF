@@ -148,6 +148,7 @@ class Op_rmsimage(Op):
 
         mask = img.mask_arr
         opts = img.opts
+        save_rms_box_plot = ((opts.save_rms_box_plot or opts.output_all) and not getattr(img, '_skip_rms_box_plot', False))
         cdelt = np.array(img.wcs_obj.acdelt[:2])
 
         # Determine box size for rms/mean map calculations.
@@ -413,7 +414,7 @@ class Op_rmsimage(Op):
                         mean, rms = self.calculate_maps(img, data, mean, rms, mask, map_opts, do_adapt=do_adapt,
                                         bright_pt_coords=isl_pos, rms_box2=img.rms_box,
                                         logname="PyBDSF."+img.log, ncores=img.opts.ncores)
-                        if pol == 'I' and img.use_rms_map is not False and (opts.save_rms_box_plot or opts.output_all):
+                        if pol == 'I' and img.use_rms_map is not False and save_rms_box_plot:
                             self.save_rms_box_plot(img, data, self._last_rms_box_plot_info)
                     elif len(data.shape) == 3: ## 3d case
                         if not isinstance(mask, np.ndarray):
@@ -425,7 +426,7 @@ class Op_rmsimage(Op):
                                             rms_box2=img.rms_box, logname="PyBDSF."+img.log,
                                             ncores=img.opts.ncores)
                             
-                            if pol == 'I' and img.use_rms_map is not False and (opts.save_rms_box_plot or opts.output_all):
+                            if pol == 'I' and img.use_rms_map is not False and save_rms_box_plot:
                                 self.save_rms_box_plot(img, data[i], self._last_rms_box_plot_info, plane_index=i)
                     else:
                         mylog.critical('Image shape not handleable' + pol_txt)
