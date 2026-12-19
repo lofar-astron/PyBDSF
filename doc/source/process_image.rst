@@ -106,8 +106,6 @@ Type ``inp process_image`` to list the main reduction parameters:
                                    Specify as (box, step) in pixels. E.g., rms_box =
                                    (40, 10) => box of 40x40 pixels, step of 10
                                    pixels. None => calculate inside program
-    :term:`rms_box_log_positions` .. 20 : Maximum number of filled rms/mean map cell positions
-                                   to log; 'all' logs every position
     :term:`rms_map` ............... None : Background RMS map: True => use 2-D rms map;
                                    False => use constant rms; None => calculate
                                    inside program
@@ -216,12 +214,6 @@ Each of the parameters is described in detail below.
         .. note::
 
             The :term:`spline_rank` parameter also affects the rms and mean maps. If you find ringing artifacts in the rms or mean maps near bright sources, try adjusting this parameter.
-
-    rms_box_log_positions
-        This parameter sets the maximum number of filled rms/mean map cell positions
-        written to the log (default ``20``). Set it to a non-negative integer to
-        change the limit, or to ``'all'`` to log every position. The total number
-        of filled cells is always logged.
 
     rms_map
         This parameter is a Boolean (default is ``None``). If ``True``\, then the 2-D background rms image is computed and used. If
@@ -354,6 +346,8 @@ The advanced options are:
       :term:`ini_method` .... 'intensity': Method by which inital guess for fitting of Gaussians is chosen:
                                    'intensity' or 'curvature'
       :term:`kappa_clip` ........... 3.0 : Kappa for clipped mean and rms
+      :term:`rms_box_log_positions` .. 20 : Maximum number of filled rms/mean map cell positions
+                                   to log; 'all' logs every position
       :term:`maxpix_isl` .......... None : Maximum number of pixels with emission per island.
                                    None -> no limit
       :term:`minpix_isl` .......... None : Minimum number of pixels with emission per island.
@@ -556,6 +550,12 @@ The advanced options are:
         noise rms with a value for this parameter ~3-5. A large fraction of
         source pixels, less number of pixels in total, or significant
         non-Gaussianity of the underlying noise will all lead to non-convergence.
+
+    rms_box_log_positions
+        This parameter sets the maximum number of filled rms/mean map cell positions
+        written to the log (default ``20``). Set it to a non-negative integer to
+        change the limit, or to ``'all'`` to log every position. The total number
+        of filled cells is always logged.
 
     maxpix_isl
         This parameter is an integer (default is ``None``) that sets the maximum
