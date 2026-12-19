@@ -922,7 +922,7 @@ class Op_rmsimage(Op):
         inds = np.concatenate(inds)
 
         # Calculate the mean and rms for all boxes in one go
-        cm, cr, method = self.process_mean_rms_boxes(data, data_mask, inds, kappa, ncores)
+        cm, cr, method, suspect = self.process_mean_rms_boxes(data, data_mask, inds, kappa, ncores)
 
         if mask is not None and not np.any(np.isfinite(cm)):
             raise RuntimeError(
@@ -940,6 +940,18 @@ class Op_rmsimage(Op):
         n_unreliable = n_mad + n_std + n_no_estimate
 
         scale_txt = f"{scale_label}, " if scale_label else ""
+        # Warn about boxes with asymmetric pixel distributions.
+        n_clipped = int(np.count_nonzero(method == 0))
+        n_suspect = int(np.count_nonzero(suspect & (method == 0)))
+
+        if n_suspect > 0 and n_clipped > 0:
+            frac_suspect = n_suspect / n_clipped
+            skew_log = mylog.warning if frac_suspect > 0.05 else mylog.info
+            skew_log(
+                'rms/mean map (%sbox %d, step %d): %d of %d boxes (%.1f%%) have an asymmetric pixel distribution (|mean - median| > %g sigma after clipping), '
+                'so the median is used instead of the mode as the mean estimate in these boxes. This may indicate contamination by sources or non-Gaussian noise.',
+                scale_txt, BS, SS, n_suspect, n_clipped, 100.0 * frac_suspect, func.SKEW_THRESHOLD
+            )
         if n_unreliable > 0:
             frac = n_unreliable / n_valid_box
             log = mylog.warning if frac > 0.05 else mylog.info
@@ -993,7 +1005,6 @@ class Op_rmsimage(Op):
 
         return axes, mean_map, rms_map
 
-
     def process_mean_rms_boxes(self, arr, mask, ind_list, kappa, ncores=None):
         """Finds mean and rms for all regions of an input arr
 
@@ -1009,8 +1020,11 @@ class Op_rmsimage(Op):
                     2 = no estimate, 3 = fully masked,
                     4 = standard deviation fallback when MAD == 0),
                     see for_masked_mp()
+            suspect: boolean array indicating boxes where bstat used the median
+                     as the mean estimate (see func.BStat.used_median)
         """
         nbox = len(ind_list)
+
         # parallel_map() hands the chunks out in batches to whichever process
         # is free. Fewer chunks (1, 4 or 16 per process instead of 100), or no
         # chunks at all, were not faster in benchmarks
@@ -1019,64 +1033,104 @@ class Op_rmsimage(Op):
 
         def process_chunk(k):
             chunk = ind_list[edges[k]:edges[k+1]]
-            cm_cr = np.empty((len(chunk), 3))
+            cm_cr = np.empty((len(chunk), 4))
             for i, ind in enumerate(chunk):
                 cm_cr[i] = self.for_masked_mp(mask, arr, ind, kappa)
             return cm_cr
 
-        cm_cr = np.concatenate(mp.parallel_map(process_chunk, range(nchunks),
-                                               numcores=ncores))
-        return cm_cr[:, 0], cm_cr[:, 1], cm_cr[:, 2].astype(np.int8)
-
+        cm_cr = np.concatenate(mp.parallel_map(process_chunk, range(nchunks), numcores=ncores))
+        return (cm_cr[:, 0],
+                cm_cr[:, 1],
+                cm_cr[:, 2].astype(np.int8),
+                cm_cr[:, 3].astype(bool))
 
     def fill_masked_regions(self, themap, map_name='map'):
-        """Fill masked regions using local median, with global median fallback."""
-        # Compute global median as a fallback for finite values.
-        # If the entire map is invalid, fall back to 1.0 everywhere.
-        valid_mask = np.isfinite(themap)
+        """Fill invalid regions using local medians from the original map."""
 
-        if np.any(valid_mask):
-            global_fallback = np.nanmedian(themap[valid_mask])
-        else:
+        source_map = np.asarray(themap)
+        filled_map = source_map.copy()
+        valid_mask = np.isfinite(source_map)
+        # If the entire map is invalid, use 1.0 everywhere
+        if not np.any(valid_mask):
             mylog = mylogger.logging.getLogger("PyBDSF.RmsMean")
             mylog.warning(
                 "No finite estimates in %s map (shape %d x %d); "
                 "using 1.0 everywhere.",
-                map_name, *themap.shape
+                map_name, *source_map.shape
             )
-            return np.full_like(themap, 1.0)
+            return np.full_like(source_map, 1.0)
 
-        # Find coordinates of missing or invalid data
-        masked_boxes = np.where(~np.isfinite(themap))
-        max_delx, max_dely = themap.shape[0], themap.shape[1]
+        if np.all(valid_mask):
+            return filled_map
 
-        for i in range(np.size(masked_boxes, 1)):
-            num_unmasked = 0
-            x, y = masked_boxes[0][i], masked_boxes[1][i]
-            delx = dely = 1
+        nx, ny = source_map.shape
+        # Pixels reached by the expanding wavefront
+        reached = valid_mask.copy()
+        structure = np.ones((3, 3), dtype=bool)
+        # Expand the wavefront one ring at a time
+        for radius in range(1, max(nx, ny)):
+            expanded = ndimage.binary_dilation(reached, structure=structure)
+            frontier = expanded & ~reached
 
-            # Search local neighborhood by expanding radius, bounded by image dimensions
-            while num_unmasked == 0 and (delx <= max_delx or dely <= max_dely):
-                x1 = max(0, x - delx)
-                x2 = min(themap.shape[0], x + 1 + delx)
-                y1 = max(0, y - dely)
-                y2 = min(themap.shape[1], y + 1 + dely)
+            if not np.any(frontier):
+                break
 
-                cutout = themap[x1:x2, y1:y2].ravel()
-                # Extract valid finite values
-                goodcutout = cutout[np.isfinite(cutout)]
-                num_unmasked = len(goodcutout)
+            coords = np.argwhere(frontier)
+            # Coordinates of the square perimeter
+            edge = np.arange(-radius, radius + 1)
+            inner = np.arange(-radius + 1, radius)
 
-                if num_unmasked > 0:
-                    # Use local median from the unmasked neighborhood
-                    themap[x, y] = np.nanmedian(goodcutout)
+            dx = np.concatenate((
+                np.full(edge.size, -radius),
+                np.full(edge.size, radius),
+                inner,
+                inner
+            ))
 
-                delx += 1
-                dely += 1
+            dy = np.concatenate((
+                edge,
+                edge,
+                np.full(inner.size, -radius),
+                np.full(inner.size, radius)
+            ))
 
-        # Replace any remaining non-finite values with global RMS median
-        return np.nan_to_num(themap, nan=global_fallback, posinf=global_fallback, neginf=global_fallback)
+            # Limit temporary memory consumption
+            chunk_size = max(1, 100_000 // dx.size)
 
+            for start in range(0, len(coords), chunk_size):
+                points = coords[start:start + chunk_size]
+                xx = points[:, 0, None] + dx[None, :]
+                yy = points[:, 1, None] + dy[None, :]
+
+                # Exclude coordinates outside the image
+                inside = (
+                    (xx >= 0) & (xx < nx) &
+                    (yy >= 0) & (yy < ny)
+                )
+
+                # Clip coordinates for safe indexing
+                xx = np.clip(xx, 0, nx - 1)
+                yy = np.clip(yy, 0, ny - 1)
+                # Keep only originally valid pixels
+                good = inside & valid_mask[xx, yy]
+                values = source_map[xx, yy].copy()
+                values[~good] = np.inf
+                # Sort valid values; invalid values are placed at the end
+                values.sort(axis=1)
+                counts = good.sum(axis=1)
+                rows = np.arange(len(points))
+                lower = values[rows, (counts - 1) // 2]
+                upper = values[rows, counts // 2]
+                medians = (lower + upper) * 0.5
+                filled_map[points[:, 0], points[:, 1]] = medians
+
+            # Mark the current ring as reached
+            reached |= frontier
+
+            if reached.all():
+                break
+
+        return filled_map
 
     def for_masked_mp(self, mask, arr, ind, kappa):
 
@@ -1089,8 +1143,10 @@ class Op_rmsimage(Op):
         # 3 = no estimate -> inf (fully masked)
         # 4 = standard deviation fallback (MAD == 0)
         method = 0
+        suspect = False
         if mask is None:
-            _, _, cm, cr, cnt = func.bstat(arr[a:b, c:d], mask, kappa)
+            stats = func.bstat(arr[a:b, c:d], mask, kappa)
+            cm, cr, cnt, suspect = stats.mean, stats.rms, stats.niter, stats.used_median
         else:
             mask_win = mask[a:b, c:d]
             data_win = arr[a:b, c:d]
@@ -1100,7 +1156,8 @@ class Op_rmsimage(Op):
             npix_unmasked = valid_pixels.size
 
             if npix_unmasked > 20: # find clipped mean/rms
-                _, _, cm, cr, cnt = func.bstat(data_win, ~valid, kappa)
+                stats = func.bstat(data_win, ~valid, kappa)
+                cm, cr, cnt, suspect = stats.mean, stats.rms, stats.niter, stats.used_median
 
             elif npix_unmasked > 5:
                 method = 1
@@ -1132,7 +1189,7 @@ class Op_rmsimage(Op):
                 'Keeping the clipped mean and rms.'
             )
 
-        return cm, cr, method
+        return cm, cr, method, suspect
 
 
     def remap_axis(self, size, arr):

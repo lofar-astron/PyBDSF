@@ -38,7 +38,10 @@ inds = [(i*15, i*15+150, j*15, j*15+150)
 results = {}
 for name, f in [('orig', f_orig.bstat), ('new', f_new.bstat)]:
     t = time.time()
-    results[name] = np.array([f(data[a:b, c:d], None, kappa) for a, b, c, d in inds])
+    # Keep only (m_raw, r_raw, m, r, niter): newer versions of bstat return
+    # a BStat with more fields, but these five come first in every version.
+    results[name] = np.array([tuple(f(data[a:b, c:d], None, kappa))[:5]
+                              for a, b, c, d in inds])
     print(f'{name}: {(time.time() - t) / len(inds) * 1e3:.3f} ms per box')
 
 orig, new = results['orig'], results['new']

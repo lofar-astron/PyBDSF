@@ -284,9 +284,9 @@ class Op_gausfit(Op):
         if any(g.isl_mod for g in img.gaussians):
             mylogger.userinfo(
                 mylog,
-                "WARNING: One or more islands were resized before Gaussian fitting succeeded",
-                ("the effective sigma threshold may differ from the requested "
-                 f"{opts.thresh_isl:g} sigma; see column 'Isl_mod' in the output catalog")
+                "One or more islands were resized before Gaussian fitting succeeded. ",
+                "The effective sigma threshold may differ from the requested "
+                 f"{opts.thresh_isl:g} sigma; see column 'Isl_mod' in the output catalog"
             )
 
         # Put in the serial number of the gaussians for the whole image
@@ -842,7 +842,7 @@ class Op_gausfit(Op):
                 npix = int(sum_invmask)
                 size = sqrt(sum_invmask)/fwsig
                 xf, yf = coords[i][0], coords[i][1]
-                p_ini = [im[xf, yf], xf, yf, size, size, 0.0]
+                p_ini = [float(im[xf, yf]), float(xf), float(yf), size, size, 0.0]
                 if npix >= 6:  # 6 parameters of Gauss requires at least 6 pixels to fit
                     p, _ = func.fit_gaus2d(im, p_ini, x, y, mask=~invmask[i])
                 else:
@@ -948,7 +948,9 @@ class Op_gausfit(Op):
             gtype = (Gtype.g6 if fcn.fitted_parameters() + 6 <= dof else gtype)
 
         if gtype:
-            fcn.add_gaussian(gtype, parameters)
+            # The C++ wrapper only accepts Python numbers (or N.float64), not
+            # numpy integer or float32 scalars.
+            fcn.add_gaussian(gtype, [float(p) for p in parameters])
             return True
         else:
             return False
