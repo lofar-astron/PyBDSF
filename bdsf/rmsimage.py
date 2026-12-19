@@ -1439,7 +1439,7 @@ class Op_rmsimage(Op):
             os.makedirs(resdir, exist_ok=True)
             suffix = "" if plane_index is None else ".plane%04d" % plane_index
             outfile = os.path.join(resdir, img.imagename + suffix + ".rms_boxes.png")
-            fig.savefig(outfile, dpi=dpi, bbox_inches=None)
+            fig.savefig(outfile, dpi=dpi, bbox_inches="tight", pad_inches=0.1)
             mylog.info("Writing RMS-box grid PNG: %s", outfile)
 
         except Exception as exc:
