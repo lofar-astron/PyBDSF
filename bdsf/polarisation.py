@@ -7,8 +7,6 @@ towards East.
 
 """
 
-from bdsf import opts
-
 from .image import *
 from .preprocess import Op_preprocess
 from .rmsimage import Op_rmsimage
