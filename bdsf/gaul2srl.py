@@ -126,7 +126,7 @@ class Op_gaul2srl(Op):
             isl.sources = isl_sources
             isl.dsources = isl_dsources
 
-        if n_flagged_gaussians > 0:
+        if n_flagged_gaussians > 0 and not img.waveletimage and not img._pi:
             flag_summary = ', '.join(f'{flag}: {count}' for flag, count in sorted(flag_counts.items()))
 
             flux_summary = (
