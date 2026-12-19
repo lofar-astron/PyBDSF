@@ -431,6 +431,8 @@ class Op_wavelet_atrous(Op):
                     g.island_id = i
                 for dg in isl.dgaul:
                     dg.island_id = i
+                for fg in isl.fgaul:
+                    fg.island_id = i
                 pyrank[tuple(isl.bbox)] += N.invert(isl.mask_active) * (i + 1)
             pyrank -= 1  # align pyrank values with island ids and set regions outside of islands to -1
             img.pyrank = pyrank
@@ -666,7 +668,7 @@ def merge_bbox(box1, box2):
     return dims, nbox1, nbox2, N.array(minv), fullbox
 
 
-def merge_islands(img, isl1, isl2):
+def merge_islands(img, isl1, isl2, keep_flagged=True):
     """Merge two islands into one
 
     Final island has island_id of isl1. The Gaussians from isl2 are appended
@@ -709,6 +711,8 @@ def merge_islands(img, isl1, isl2):
         # Add all the Gaussians to the merged island
         merged_isl.gaul = isl1.gaul
         merged_isl.dgaul = isl1.dgaul
+        # Flagged Gaussians of a wavelet island are not carried over to ch0 (they are reported per wavelet scale)
+        merged_isl.fgaul = isl1.fgaul + (isl2.fgaul if keep_flagged else [])
         copy_gaussians(img, merged_isl, isl2)
         img.islands[idx] = merged_isl
 
@@ -751,6 +755,8 @@ def renumber_islands(img):
             g.island_id = i
         for dg in isl.dgaul:
             dg.island_id = i
+        for fg in isl.fgaul:
+            fg.island_id = i
         pyrank[tuple(isl.bbox)] += N.invert(isl.mask_active) * (i + 1)
     pyrank -= 1  # align pyrank values with island ids and set regions outside of islands to -1
     img.pyrank = pyrank
@@ -806,13 +812,13 @@ def check_islands_for_overlap(img, wimg):
                 orig_idx = N.unique(orig_islands_local[wav_islands == idx])
                 
                 if len(orig_idx) == 1:
-                    merge_islands(img, img.islands[orig_idx[0]], wvisl)
+                    merge_islands(img, img.islands[orig_idx[0]], wvisl, keep_flagged=False)
                     # Update pyrank and orig_rankim_bool slices for the expanded island
                     m_isl = img.islands[orig_idx[0]]
                     img.pyrank[tuple(m_isl.bbox)][~m_isl.mask_active] = m_isl.island_id
                     orig_rankim_bool[tuple(m_isl.bbox)][~m_isl.mask_active] = True
                 else:
-                    merge_islands(img, img.islands[orig_idx[0]], wvisl)
+                    merge_islands(img, img.islands[orig_idx[0]], wvisl, keep_flagged=False)
                     for oidx in orig_idx[1:]:
                         merge_islands(img, img.islands[orig_idx[0]], img.islands[oidx])
                     
@@ -831,6 +837,8 @@ def check_islands_for_overlap(img, wimg):
                             g.island_id = i
                         for dg in isl.dgaul:
                             dg.island_id = i
+                        for fg in isl.fgaul:
+                            fg.island_id = i
                         pyrank[tuple(isl.bbox)][~isl.mask_active] = i
                     img.pyrank = pyrank
                     
@@ -856,6 +864,7 @@ def check_islands_for_overlap(img, wimg):
                                      rms=img.rms_arr[bbox])
                 new_isl.gaul = []
                 new_isl.dgaul = []
+                new_isl.fgaul = []
                 new_isl.island_id = isl_id
                 img.islands.append(new_isl)
                 img.nisl = len(img.islands)
