@@ -149,6 +149,8 @@ class Op_rmsimage(Op):
         mask = img.mask_arr
         opts = img.opts
         save_rms_box_plot = ((opts.save_rms_box_plot or opts.output_all) and not getattr(img, '_skip_rms_box_plot', False))
+        rms_box_plot_skip_reason = None
+        rms_box_plot_attempted = False
         cdelt = np.array(img.wcs_obj.acdelt[:2])
 
         # Determine box size for rms/mean map calculations.
@@ -350,6 +352,8 @@ class Op_rmsimage(Op):
                         (opts.mean_map not in ['zero', 'const']))
                     and img.rms_box[0] > min(image.shape)/4.0):
             # rms box is too large - just use constant rms and mean
+                if pol == 'I' and save_rms_box_plot:
+                    rms_box_plot_skip_reason = ('rms_box is larger than 1/4 of the image size; constant background rms and mean are used')
                 self.output_rmsbox_size(img)
                 mylogger.userinfo(mylog, 'Size of rms_box larger than 1/4 of image size')
                 mylogger.userinfo(mylog, 'Using constant background rms and mean')
@@ -357,6 +361,9 @@ class Op_rmsimage(Op):
                 img.mean_map_type = 'const'
             else:
                 if opts.rmsmean_map_filename is not None and len(opts.rmsmean_map_filename)!=0:
+                    if pol == 'I' and save_rms_box_plot:
+                        rms_box_plot_skip_reason = ('external rms/mean maps were supplied via rmsmean_map_filename; no RMS boxes were computed')
+
                 # from astropy.io import fits as pyfits
                     def CheckShape(A):
                         if len(A.shape)!=4:
@@ -414,8 +421,12 @@ class Op_rmsimage(Op):
                         mean, rms = self.calculate_maps(img, data, mean, rms, mask, map_opts, do_adapt=do_adapt,
                                         bright_pt_coords=isl_pos, rms_box2=img.rms_box,
                                         logname="PyBDSF."+img.log, ncores=img.opts.ncores)
-                        if pol == 'I' and img.use_rms_map is not False and save_rms_box_plot:
-                            self.save_rms_box_plot(img, data, self._last_rms_box_plot_info)
+                        if pol == 'I' and save_rms_box_plot:
+                            if img.use_rms_map is False:
+                                rms_box_plot_skip_reason = ('RMS-map calculation fell back to constant background values after increasing the rms box size')
+                            else:
+                                self.save_rms_box_plot(img, data, self._last_rms_box_plot_info)
+                                rms_box_plot_attempted = True
                     elif len(data.shape) == 3: ## 3d case
                         if not isinstance(mask, np.ndarray):
                             mask = np.zeros(data.shape[0], dtype=bool)
@@ -426,8 +437,12 @@ class Op_rmsimage(Op):
                                             rms_box2=img.rms_box, logname="PyBDSF."+img.log,
                                             ncores=img.opts.ncores)
                             
-                            if pol == 'I' and img.use_rms_map is not False and save_rms_box_plot:
-                                self.save_rms_box_plot(img, data[i], self._last_rms_box_plot_info, plane_index=i)
+                            if pol == 'I' and save_rms_box_plot:
+                                if img.use_rms_map is False:
+                                    rms_box_plot_skip_reason = ('RMS-map calculation fell back to constant background values after increasing the rms box size')
+                                else:
+                                    self.save_rms_box_plot(img, data[i], self._last_rms_box_plot_info, plane_index=i)
+                                    rms_box_plot_attempted = True
                     else:
                         mylog.critical('Image shape not handleable' + pol_txt)
                         raise RuntimeError("Can't handle array of this shape" + pol_txt)
@@ -435,6 +450,9 @@ class Op_rmsimage(Op):
                     if do_adapt:
                         mylogger.userinfo(mylog, 'Number of sources using small scale', str(len(isl_pos)))
                     mylog.info('Background rms and mean images computed' + pol_txt)
+
+                elif pol == 'I' and save_rms_box_plot:
+                    rms_box_plot_skip_reason = ("rms_map=False and mean_map is 'zero' or 'const'; no RMS/mean maps were computed")
 
                 ## check if variation of rms/mean maps is significant enough:
                 #       check_rmsmap() sets img.use_rms_map
@@ -529,6 +547,11 @@ class Op_rmsimage(Op):
             else:
                 img.__setattr__('mean_'+pol+'_arr', mean)
                 img.__setattr__('rms_'+pol+'_arr', rms)
+
+        if (save_rms_box_plot
+                and not rms_box_plot_attempted
+                and rms_box_plot_skip_reason is not None):
+            mylog.warning('RMS-box PNG was requested but not generated: %s.', rms_box_plot_skip_reason)
 
         img.completed_Ops.append('rmsimage')
         return img
