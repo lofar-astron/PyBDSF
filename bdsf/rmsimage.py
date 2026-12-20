@@ -1078,9 +1078,6 @@ class Op_rmsimage(Op):
         if np.all(valid_mask):
             return filled_map
 
-        if np.all(valid_mask):
-            return filled_map
-
         nx, ny = source_map.shape
         # Pixels reached by the expanding wavefront
         reached = valid_mask.copy()
