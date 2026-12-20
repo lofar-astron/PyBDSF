@@ -127,7 +127,23 @@ class Op_gaul2srl(Op):
             isl.dsources = isl_dsources
 
         if n_flagged_gaussians > 0 and not img.waveletimage and not img._pi:
-            flag_summary = ', '.join(f'{flag}: {count}' for flag, count in sorted(flag_counts.items()))
+            invalid_count = flag_counts.get(-1, 0)
+
+            normal_flags = ', '.join(
+                f'{flag}: {count}'
+                for flag, count in sorted(flag_counts.items())
+                if flag != -1
+            )
+
+            flag_parts = []
+
+            if invalid_count:
+                flag_parts.append(f'invalid: {invalid_count}')
+
+            if normal_flags:
+                flag_parts.append(f'flags: {normal_flags}')
+
+            flag_summary = '; '.join(flag_parts)
 
             flux_summary = (
                 f'Summed integrated flux of flagged components: '
@@ -149,6 +165,7 @@ class Op_gaul2srl(Op):
                     f'{n_good_gaussians + n_flagged_gaussians} fitted components '
                     f'in {n_islands_with_flagged_gaussians} islands. '
                     f'Flag values: {flag_summary}. '
+                    f'For flag definitions, see help "flagging_opts". '
                     f'{flux_summary}'
                 )
             )
