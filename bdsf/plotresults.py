@@ -554,10 +554,11 @@ def on_press(event):
             return
 
         # Sort the boundaries
-        x_start = int(min(xmin, xmax))
-        x_end = int(max(xmin, xmax))
-        y_start = int(min(ymin, ymax))
-        y_end = int(max(ymin, ymax))
+        # Pixel i is centred at coordinate i. Take the pixels whose centres lie inside the visible window; the end index is exclusive, hence the +1.
+        x_start = int(N.ceil(min(xmin, xmax)))
+        x_end = int(N.floor(max(xmin, xmax))) + 1
+        y_start = int(N.ceil(min(ymin, ymax)))
+        y_end = int(N.floor(max(ymin, ymax))) + 1
 
         xmin = max(0, min(img_ch0.shape[0], x_start))
         xmax = max(0, min(img_ch0.shape[0], x_end))
