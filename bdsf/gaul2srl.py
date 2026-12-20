@@ -97,8 +97,8 @@ class Op_gaul2srl(Op):
             for g in isl.gaul:
                 if g.flag == 0:
                     g_list.append(g)
-
-            n_good_gaussians += len(g_list)
+                    if g.jlevel == 0:
+                        n_good_gaussians += 1
 
             if len(g_list) > 0:
                 if len(g_list) == 1:
