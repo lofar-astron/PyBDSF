@@ -73,8 +73,15 @@ class Op_preprocess(Op):
             image = ch0images[ipol]
 
             ### basic stats
-            mean, rms, cmean, crms, cnt = bstat(image, mask, kappa)
-            if cnt > 198: cmean = mean; crms = rms
+            stats = bstat(image, mask, kappa)
+            mean, rms, cmean, crms, cnt = (stats.raw_mean, stats.raw_rms,
+                                           stats.mean, stats.rms, stats.niter)
+            if cnt > 198:
+                mylog.warning(
+                    'Sigma clipping for Stokes %s required %d iterations. '
+                    'Keeping the clipped mean and rms; estimates may be less reliable.',
+                    pol, cnt
+                )
             if pol == 'I':
                 if func.approx_equal(crms, 0.0, rel=None):
                     raise RuntimeError('Clipped rms appears to be zero. Check for regions '\

@@ -382,7 +382,7 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
     fig.canvas.mpl_connect('key_press_event', on_press)
     fig.canvas.mpl_connect('pick_event', on_pick)
     pl.show()
-    pl.close('all')
+    pl.close(fig)
 
 
 def on_pick(event):

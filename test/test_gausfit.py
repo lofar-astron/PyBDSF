@@ -1,7 +1,10 @@
-"""Unit checks for the rank test that decides whether a Gaussian shape can be fitted."""
+"""Unit tests for bdsf/gausfit.py."""
+from types import SimpleNamespace
+
 import numpy as N
 
-from bdsf.gausfit import _can_fit_gaussian_shape, _fit_beam
+from bdsf._cbdsm import MGFunction
+from bdsf.gausfit import Op_gausfit, _can_fit_gaussian_shape, _fit_beam
 
 
 def mask_from_active(shape, pixels):
@@ -55,3 +58,35 @@ def test_fit_beam():
     assert _fit_beam(block, beam, true_beam, fix_to_beam=False) == (beam, False)
     # With fix_to_beam the existing behaviour is unchanged.
     assert _fit_beam(line, beam, true_beam, fix_to_beam=True) == (beam, True)
+
+
+def test_inigaus_nobeam_small_watershed_region():
+    """A watershed region with fewer than 6 pixels keeps its unfitted initial
+    guess, which must be plain numbers so that the C++ fitter accepts it."""
+    x, y = N.indices((12, 12))
+    image = (10.0 * N.exp(-((x - 6)**2 + (y - 6)**2) / (2 * 2.0**2))).astype(N.float32)
+    image[0, 11] += 3.0  # second peak in a corner: a tiny watershed region
+    mask = N.zeros(image.shape, dtype=bool)
+    isl = SimpleNamespace(image=image, islmean=0.0, mask_active=mask, shape=image.shape)
+    img = SimpleNamespace(opts=SimpleNamespace(ini_method='intensity'))
+    beam = (2.0, 2.0, 0.0)
+
+    op = Op_gausfit()
+    gaul = op.inigaus_nobeam(isl, 0.0, beam, img)
+    assert len(gaul) == 2
+    for g in gaul:
+        assert all(isinstance(v, (int, float)) for v in g), [type(v) for v in g]
+
+    # The initial Gaussians must be accepted by the C++ fitter.
+    fcn = MGFunction(image, mask, 1)
+    op.fit_iter(gaul, len(gaul), fcn, mask.size, beam, 1.0, 1, 'nobeam', 10, verbose=0)
+    assert len(fcn.parameters) >= 2
+
+
+def test_add_gaussian_numpy_scalars():
+    """add_gaussian accepts numpy integer and float32 scalars."""
+    image = N.ones((8, 8), dtype=N.float32)
+    fcn = MGFunction(image, N.zeros(image.shape, dtype=bool), 1)
+    params = [N.float32(1.0), N.int64(3), N.int32(4), N.float32(1.5), 1.5, 0.0]
+    assert Op_gausfit().add_gaussian(fcn, params, image.size)
+    assert len(fcn.parameters) == 1
