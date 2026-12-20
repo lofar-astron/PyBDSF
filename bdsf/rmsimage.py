@@ -997,17 +997,15 @@ class Op_rmsimage(Op):
                     axes[i][-1] = imgshape[i] + pad_border_size - BS/2. - .5
 
         # Step 5: fill in boxes with too few unmasked pixels (set to inf).
-        # Check the two maps independently, but log shared invalid cells only once.
-        mean_invalid = ~np.isfinite(mean_map)
-        rms_invalid = ~np.isfinite(rms_map)
-        same_invalid_cells = np.array_equal(mean_invalid, rms_invalid)
+        # Check the two maps independently: one can be invalid even when the
+        # other is complete.
+        if np.any(~np.isfinite(mean_map)):
+            mean_map = self.fill_masked_regions(mean_map, map_name='mean', box=box,
+                                               max_positions=log_positions)
 
-        if np.any(mean_invalid):
-            map_name = 'mean and RMS maps' if same_invalid_cells else 'mean map'
-            mean_map = self.fill_masked_regions(mean_map, map_name=map_name, box=box, scale_label=scale_label, max_positions=log_positions)
-
-        if np.any(rms_invalid):
-            rms_map = self.fill_masked_regions(rms_map, map_name='RMS map', box=box, scale_label=scale_label, max_positions=log_positions, log=not same_invalid_cells)
+        if np.any(~np.isfinite(rms_map)):
+            rms_map = self.fill_masked_regions(rms_map, map_name='RMS', box=box,
+                                               max_positions=log_positions)
 
         return axes, mean_map, rms_map
 
@@ -1050,7 +1048,7 @@ class Op_rmsimage(Op):
                 cm_cr[:, 2].astype(np.int8),
                 cm_cr[:, 3].astype(bool))
 
-    def fill_masked_regions(self, themap, map_name='map', box=None, max_positions=20, scale_label=None, log=True):
+    def fill_masked_regions(self, themap, map_name='map', box=None, max_positions=20):
         """Fill invalid regions using local medians from the original map."""
         if isinstance(max_positions, str) and max_positions.lower() == 'all':
             max_positions = None
@@ -1063,16 +1061,13 @@ class Op_rmsimage(Op):
         source_map = np.asarray(themap)
         filled_map = source_map.copy()
         valid_mask = np.isfinite(source_map)
-        map_label = (f"{scale_label} {map_name}" if scale_label else map_name)
-
         # If the entire map is invalid, use 1.0 everywhere
         if not np.any(valid_mask):
-            if log:
-                mylog = mylogger.logging.getLogger("PyBDSF.RmsMean")
-                mylog.warning(
-                    "No finite estimates in %s (shape %d x %d); using 1.0 everywhere.",
-                    map_label, *source_map.shape
-                )
+            mylog = mylogger.logging.getLogger("PyBDSF.RmsMean")
+            mylog.warning(
+                "No finite estimates in %s map (shape %d x %d); using 1.0 everywhere.",
+                map_name, *source_map.shape
+            )
             return np.full_like(source_map, 1.0)
 
         if np.all(valid_mask):
@@ -1145,27 +1140,21 @@ class Op_rmsimage(Op):
             if reached.all():
                 break
 
-        if log:
-            # Log which cells were filled (row, col in the map grid).
-            # At least one valid cell exists here, so every invalid cell was filled.
-            invalid_cells = np.argwhere(~valid_mask)
-            n_local_filled = len(invalid_cells)
-            shown = invalid_cells if max_positions is None else invalid_cells[:max_positions]
-            filled_positions = [(int(x), int(y)) for x, y in shown]
-
-            if n_local_filled > len(filled_positions):
-                position_summary = "%s and %d more" % (filled_positions, n_local_filled - len(filled_positions))
-            elif not filled_positions and n_local_filled > 0:
-                position_summary = "not logged (rms_box_log_positions = 0)"
-            else:
-                position_summary = str(filled_positions)
-
-            mylog = mylogger.logging.getLogger("PyBDSF.RmsMean")
-            mylog.info(
-                "Filled %d invalid cells in %s "
-                "(box size, step=%s; row, col in map grid); positions: %s",
-                n_local_filled, map_label, box, position_summary
-            )
+        # Log which cells were filled (row, col in the map grid).
+        # At least one valid cell exists here, so every invalid cell was filled.
+        invalid_cells = np.argwhere(~valid_mask)
+        n_local_filled = len(invalid_cells)
+        shown = invalid_cells if max_positions is None else invalid_cells[:max_positions]
+        filled_positions = [(int(x), int(y)) for x, y in shown]
+        if n_local_filled > len(filled_positions):
+            position_summary = "%s and %d more" % (filled_positions, n_local_filled - len(filled_positions))
+        else:
+            position_summary = str(filled_positions)
+        mylog = mylogger.logging.getLogger("PyBDSF.RmsMean")
+        mylog.info(
+            "Filled %d invalid cells in %s map (box size, step=%s; row, col in map grid); positions: %s",
+            n_local_filled, map_name, box, position_summary
+        )
 
         return filled_map
 
