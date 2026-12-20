@@ -667,10 +667,12 @@ def merge_bbox(box1, box2):
 
 
 def merge_islands(img, isl1, isl2):
-    """Merge two islands into one
+    """Merge two islands into one.
+
+    Returns True if the islands were merged, False otherwise.
 
     Final island has island_id of isl1. The Gaussians from isl2 are appended
-    those in the isl1 list, with numbering starting from the last number in
+    to those in the isl1 list, with numbering starting from the last number in
     img.gaussians (which is also updated with the isl2 Gaussians).
 
     The merged island replaces isl1 in img.
@@ -711,6 +713,9 @@ def merge_islands(img, isl1, isl2):
         merged_isl.dgaul = isl1.dgaul
         copy_gaussians(img, merged_isl, isl2)
         img.islands[idx] = merged_isl
+        return True
+
+    return False
 
 
 def copy_gaussians(img, isl1, isl2):
@@ -813,11 +818,13 @@ def check_islands_for_overlap(img, wimg):
                     orig_rankim_bool[tuple(m_isl.bbox)][~m_isl.mask_active] = True
                 else:
                     merge_islands(img, img.islands[orig_idx[0]], wvisl)
+
+                    merged_orig_idx = []
                     for oidx in orig_idx[1:]:
-                        merge_islands(img, img.islands[orig_idx[0]], img.islands[oidx])
-                    
-                    img.islands = [x for x in img.islands if x.island_id not in orig_idx[1:]]
-                    img.nisl = len(img.islands)
+                        if merge_islands(img, img.islands[orig_idx[0]], img.islands[oidx]):
+                            merged_orig_idx.append(oidx)
+
+                    img.islands = [x for x in img.islands if x.island_id not in merged_orig_idx]
                     
                     # Inlining of renumber_islands
                     # Replaced the renumber_islands(img) call. The original function initialized a global matrix
