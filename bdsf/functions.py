@@ -15,6 +15,7 @@ class BStat(NamedTuple):
     niter: int          # number of clipping iterations
     skew: float         # |mean - median| / sigma of the clipped sample
     used_median: bool   # True when skew > SKEW_THRESHOLD
+    converged: bool
 
 def residual_sumsq_in_sigma(resid, mean, rms):
     """Return (sum of z, sum of z**2, number of valid pixels)."""
@@ -1692,80 +1693,105 @@ def bstat(indata, mask, kappa_npixbeam):
     Returns a BStat named tuple. Its clipped mean is the mode
     (2.5*median - 1.5*mean), or the median when the clipped sample is skewed
     (skew > SKEW_THRESHOLD); used_median tells which one was used.
+    Convergence is reached when no more pixels are rejected by sigma-clipping.
     """
+
     import numpy
     from scipy.special import erf, erfcinv
 
     skpix = indata.flatten()
+
     if mask is None:
-        valid_pixels = numpy.where(~numpy.isnan(skpix))
+        valid_pixels = numpy.where(numpy.isfinite(skpix))
     else:
-        msk_flat = mask.flatten()
-        valid_pixels = numpy.where(~msk_flat & ~numpy.isnan(skpix))
-    
+        msk_flat = numpy.asarray(mask, dtype=bool).flatten()
+        if msk_flat.size != skpix.size:
+            raise ValueError("Mask and input data must have the same size.")
+        valid_pixels = numpy.where(~msk_flat & numpy.isfinite(skpix))
+
     skpix = skpix[valid_pixels]
+
     if skpix.size < 2:
         raise RuntimeError("At least two valid pixels are required for background statistics.")
+
+    if not numpy.isfinite(kappa_npixbeam) or kappa_npixbeam == 0.0:
+        raise ValueError("kappa_npixbeam must be finite and non-zero.")
 
     skpix.sort()
     ct = skpix.size
     niter = 0
-    c1 = 1.0
-    c2 = 0.0
     maxiter = 200
-    converge_num = 1e-6
-    m_raw = numpy.mean(skpix)
-    d2 = (skpix-m_raw)**2
-    r_raw = (d2.sum()/(ct-1))**0.5
+    converged = False
 
-    while (c1 >= c2) and (niter < maxiter):
+    m_raw = numpy.mean(skpix)
+    d2 = (skpix - m_raw)**2
+    r_raw = (d2.sum() / (ct - 1))**0.5
+
+    while niter < maxiter:
         npix = skpix.size
+        ct = npix
+
         if kappa_npixbeam > 0.0:
             kappa = kappa_npixbeam
         else:
             npixbeam = abs(kappa_npixbeam)
-            kappa = numpy.sqrt(2.0)*erfcinv(1.0 / (2.0*npix/npixbeam))
+            kappa = numpy.sqrt(2.0) * erfcinv(1.0 / (2.0 * npix / npixbeam))
+
             # Floor at 3.0. erfcinv returns NaN when npix < npixbeam/4
             # (and -inf when npix == npixbeam/4); fmax ignores NaN.
             kappa = numpy.fmax(kappa, 3.0)
-        lastct = ct
-        medval = skpix[npix//2] if npix % 2 else 0.5*(skpix[npix//2-1] + skpix[npix//2])
+
+        medval = (
+            skpix[npix // 2] if npix % 2
+            else 0.5 * (skpix[npix // 2 - 1] + skpix[npix // 2])
+        )
+
         if niter == 0:
             sig = r_raw
         else:
             m_new = numpy.mean(skpix)
-            sig = (d2.sum()/ct - (m_raw-m_new)**2)**0.5
+            sig = (d2.sum() / ct - (m_raw - m_new)**2)**0.5
 
-        wsm1, wsm2 = numpy.searchsorted(skpix, [medval - kappa*sig,
-                                                medval + kappa*sig])
-        ct = wsm2 - wsm1
-        if ct > 0:
-            skpix = skpix[wsm1:wsm2]
-            d2    = d2[wsm1:wsm2]
-
-        c1 = abs(ct - lastct)
-        c2 = converge_num * lastct
+        wsm1, wsm2 = numpy.searchsorted(skpix,[medval - kappa * sig, medval + kappa * sig])
+        new_ct = wsm2 - wsm1
         niter += 1
 
-    mean  = numpy.mean(skpix)
+        # Do not accept a sample with fewer than two pixels. Keep the previous valid sample.
+        if new_ct < 2:
+            break
+
+        # Convergence: no pixels are rejected.
+        if wsm1 == 0 and wsm2 == npix:
+            converged = True
+            break
+
+        # Accept the clipped sample and continue iterating.
+        skpix = skpix[wsm1:wsm2]
+        d2 = d2[wsm1:wsm2]
+
+    ct = skpix.size
+    mean = numpy.mean(skpix)
+
     n2 = skpix.size
-    median = skpix[n2//2] if n2 % 2 else 0.5*(skpix[n2//2-1] + skpix[n2//2])
-    sigma =  (d2.sum()/(ct-1) - (m_raw-mean)**2 * ct/(ct-1) )**0.5
-    mode = 2.5*median - 1.5*mean
+    median = (
+        skpix[n2 // 2] if n2 % 2
+        else 0.5 * (skpix[n2 // 2 - 1] + skpix[n2 // 2])
+    )
+
+    sigma = (d2.sum() / (ct - 1) - (m_raw - mean)**2 * ct / (ct - 1))**0.5
+    mode = 2.5 * median - 1.5 * mean
+
     if sigma > 0.0:
-        skew_par = abs(mean - median)/sigma
+        skew_par = abs(mean - median) / sigma
     else:
-        raise RuntimeError("A region with an unphysical rms value has been found. "
-            "Please check the input image.")
+        raise RuntimeError("A region with an unphysical rms value has been found. Please check the input image.")
 
     used_median = bool(skew_par > SKEW_THRESHOLD)
     m = median if used_median else mode
+    r1 = numpy.sqrt(2.0 * numpy.pi) * erf(kappa / numpy.sqrt(2.0))
+    r = numpy.sqrt(sigma**2 * (r1 / (r1 - 2.0 * kappa * numpy.exp(-kappa**2 / 2.0))))
 
-    r1 = numpy.sqrt(2.0*numpy.pi)*erf(kappa/numpy.sqrt(2.0))
-    r = numpy.sqrt(sigma**2 * (r1 / (r1 - 2.0*kappa*numpy.exp(-kappa**2/2.0))))
-
-    return BStat(raw_mean=m_raw, raw_rms=r_raw, mean=m, rms=r, niter=niter,
-                 skew=skew_par, used_median=used_median)
+    return BStat(raw_mean=m_raw, raw_rms=r_raw, mean=m, rms=r, niter=niter, skew=skew_par, used_median=used_median, converged=converged)
 
 
 def set_up_output_paths(opts):

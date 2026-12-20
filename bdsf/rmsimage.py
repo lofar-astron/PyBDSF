@@ -922,7 +922,7 @@ class Op_rmsimage(Op):
         inds = np.concatenate(inds)
 
         # Calculate the mean and rms for all boxes in one go
-        cm, cr, method, suspect = self.process_mean_rms_boxes(data, data_mask, inds, kappa, ncores)
+        cm, cr, method, suspect, converged = self.process_mean_rms_boxes(data, data_mask, inds, kappa, ncores)
 
         if mask is not None and not np.any(np.isfinite(cm)):
             raise RuntimeError(
@@ -942,6 +942,17 @@ class Op_rmsimage(Op):
         scale_txt = f"{scale_label}, " if scale_label else ""
         # Warn about boxes with asymmetric pixel distributions.
         n_clipped = int(np.count_nonzero(method == 0))
+        # Check convergence of sigma-clipping.
+        n_not_converged = int(np.count_nonzero((method == 0) & ~converged))
+
+        if n_not_converged > 0:
+            frac = n_not_converged / n_clipped
+
+            mylog.warning(
+                'rms/mean map (%sbox %d, step %d): sigma-clipping did not converge in %d of %d boxes (%.1f%%). The last valid estimates are retained.',
+                scale_txt, BS, SS,
+                n_not_converged, n_clipped, 100.0 * frac
+            )
         n_suspect = int(np.count_nonzero(suspect & (method == 0)))
 
         if n_suspect > 0 and n_clipped > 0:
@@ -1033,7 +1044,7 @@ class Op_rmsimage(Op):
 
         def process_chunk(k):
             chunk = ind_list[edges[k]:edges[k+1]]
-            cm_cr = np.empty((len(chunk), 4))
+            cm_cr = np.empty((len(chunk), 5))
             for i, ind in enumerate(chunk):
                 cm_cr[i] = self.for_masked_mp(mask, arr, ind, kappa)
             return cm_cr
@@ -1042,7 +1053,8 @@ class Op_rmsimage(Op):
         return (cm_cr[:, 0],
                 cm_cr[:, 1],
                 cm_cr[:, 2].astype(np.int8),
-                cm_cr[:, 3].astype(bool))
+                cm_cr[:, 3].astype(bool),
+                cm_cr[:, 4].astype(bool))
 
     def fill_masked_regions(self, themap, map_name='map'):
         """Fill invalid regions using local medians from the original map."""
@@ -1144,9 +1156,11 @@ class Op_rmsimage(Op):
         # 4 = standard deviation fallback (MAD == 0)
         method = 0
         suspect = False
+        converged = True
         if mask is None:
             stats = func.bstat(arr[a:b, c:d], mask, kappa)
             cm, cr, cnt, suspect = stats.mean, stats.rms, stats.niter, stats.used_median
+            converged = stats.converged
         else:
             mask_win = mask[a:b, c:d]
             data_win = arr[a:b, c:d]
@@ -1158,6 +1172,7 @@ class Op_rmsimage(Op):
             if npix_unmasked > 20: # find clipped mean/rms
                 stats = func.bstat(data_win, ~valid, kappa)
                 cm, cr, cnt, suspect = stats.mean, stats.rms, stats.niter, stats.used_median
+                converged = stats.converged
 
             elif npix_unmasked > 5:
                 method = 1
@@ -1181,15 +1196,7 @@ class Op_rmsimage(Op):
                 cr = np.inf
                 method = 3 if np.all(mask_win) else 2
 
-        # Warn when sigma-clipping requires an unusually large number of iterations.
-        # This does not necessarily indicate non-convergence.
-        if cnt > 198:
-            mylogger.logging.getLogger("PyBDSF.RmsMean").warning(
-                f'Sigma clipping required {cnt} iterations in RMS window [{a}, {b}, {c}, {d}]. '
-                'Keeping the clipped mean and rms.'
-            )
-
-        return cm, cr, method, suspect
+        return cm, cr, method, suspect, converged
 
 
     def remap_axis(self, size, arr):

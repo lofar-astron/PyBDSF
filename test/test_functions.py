@@ -64,7 +64,7 @@ def test_bstat_returns_named_fields():
     stats = bstat(data, None, 3.0)
     assert isinstance(stats, BStat)
     assert stats._fields == ("raw_mean", "raw_rms", "mean", "rms", "niter",
-                             "skew", "used_median")
+                             "skew", "used_median", "converged")
     assert stats.raw_mean == pytest.approx(N.mean(data))
     assert stats.rms == pytest.approx(1.0, rel=0.1)
     assert stats.niter >= 1
