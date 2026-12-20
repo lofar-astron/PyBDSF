@@ -51,22 +51,22 @@ def residual_rms_in_sigma(resid, mean, rms):
 
 def adaptive_stat(data, statistic, threshold, threshold_type='percent'):
     """
-    Calculates a specific statistic (mean, median, or std) taking into account the number of NaNs.
-    If the number of NaNs is below the threshold, NaNs are ignored. Otherwise the result will be NaN.
+    Calculates a specific statistic (mean, median, or std) taking into account
+    the number of missing values (NaNs and masked elements).
+    If the number of missing values is at or below the threshold, they are
+    ignored. Otherwise the result will be NaN.
 
     Parameters:
     - data: numpy array or list (e.g., an image).
     - statistic: string specifying the statistic to compute ('mean', 'median', or 'std').
-    - threshold: threshold value (numeric); maximum number or percentage of NaNs that is tolerated.
+    - threshold: threshold value (numeric); maximum number or percentage
+      of missing values that is tolerated.
     - threshold_type: 'percent' (default) or 'count' (specific number of elements).
 
     Returns:
-    - The calculated statistic (float).
+    - The calculated statistic (float), or NaN if too many values are missing.
     """
     raw = N.asanyarray(data, dtype=float)
-
-    # Count actual NaNs, excluding masked elements.
-    nan_count = N.ma.filled(N.isnan(raw), False).sum()
 
     # Convert masked elements to NaN for subsequent calculations.
     arr = N.ma.filled(raw, N.nan)
@@ -74,7 +74,8 @@ def adaptive_stat(data, statistic, threshold, threshold_type='percent'):
     if arr.size == 0 or N.isnan(arr).all():
         return N.nan
 
-    nan_count = N.isnan(arr).sum()
+    # Count both actual NaNs and masked elements.
+    missing_count = N.isnan(arr).sum()
 
     # Determine the limit depending on the threshold type
     if threshold_type == 'percent':
@@ -87,23 +88,19 @@ def adaptive_stat(data, statistic, threshold, threshold_type='percent'):
     # Map the requested statistic to the appropriate numpy functions
     if statistic == 'mean':
         nan_func = N.nanmean
-        classic_func = N.mean
     elif statistic == 'median':
         nan_func = N.nanmedian
-        classic_func = N.median
     elif statistic == 'std':
         nan_func = lambda a: N.nanstd(a, ddof=1)
-        classic_func = lambda a: N.std(a, ddof=1)
     else:
         raise ValueError("The statistic parameter must be 'mean', 'median', or 'std'.")
 
-    # Below the threshold: ignore NaNs (use nan* functions)
-    if nan_count <= limit:
+    # At or below the threshold: ignore missing values.
+    if missing_count <= limit:
         return nan_func(arr)
 
-    # Above or equal to the threshold: use classic functions (do not ignore NaNs)
-    else:
-        return classic_func(arr)
+    # Above the threshold: insufficient valid data.
+    return N.nan
 
 def poly(c,x):
     """ y = Sum { c(i)*x^i }, i=0,len(c)"""
