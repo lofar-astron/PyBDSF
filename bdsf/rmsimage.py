@@ -1050,7 +1050,7 @@ class Op_rmsimage(Op):
                 cm_cr[:, 2].astype(np.int8),
                 cm_cr[:, 3].astype(bool))
 
-def fill_masked_regions(self, themap, map_name='map', box=None, max_positions=20, scale_label=None, log=True):
+    def fill_masked_regions(self, themap, map_name='map', box=None, max_positions=20, scale_label=None, log=True):
         """Fill invalid regions using local medians from the original map."""
         if isinstance(max_positions, str) and max_positions.lower() == 'all':
             max_positions = None
