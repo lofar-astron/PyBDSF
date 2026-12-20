@@ -248,8 +248,10 @@ class Op_gausfit(Op):
             fgaul = gaus_list[idx][1]
             gaul_mod = gaus_list[idx][2]
             dgaul = []
-            gaul = [Gaussian(img, par, idx, gidx, isl_mod=mod)
-                    for (gidx, (par, mod)) in enumerate(zip(gaul, gaul_mod))]
+            gaul = [
+                Gaussian(img, par, idx, gidx, isl_mod=mod[0], fixed_to_beam=mod[1])
+                for gidx, (par, mod) in enumerate(zip(gaul, gaul_mod))
+            ]
 
             if len(gaul) == 0:
                 # No good Gaussians were fit. In this case, make a dummy
@@ -575,12 +577,19 @@ class Op_gausfit(Op):
                   'by a binary operation (active pixels: %i -> %i); the fit may be '
                   'less reliable' % (isl.island_id, island_modified,
                                      isl.size_active, island_modified_npix))
-        if not fitok or len(gaul) == 0:
-            # Moment analysis uses the original island mask, so any resize
-            # attempted above does not describe the returned Gaussian.
+
+        # Remember whether the Gaussian shapes were fixed to the beam in the last fitting attempt
+        gaul_fixed_to_beam = bool(g3_only)
+        if (not fitok or len(gaul) == 0):
+            # Moment analysis uses the original island mask.
             island_modified = None
             island_modified_npix = None
-            # If all else fails, try to use moment analysis
+
+            # Determine whether the original island requires a fixed beam shape.
+            moment_beam, moment_g3_only = _fit_beam(isl.mask_active, free_beam, true_beam, opts.fix_to_beam)
+            moment_shape_fixed = moment_g3_only and not opts.fix_to_beam
+
+            # If all else fails, try moment analysis
             if verbose:
                 print('All else has failed, trying moment analysis')
             mask_id = N.zeros(isl.image.shape, dtype=N.int32) - 1
@@ -595,13 +604,12 @@ class Op_gausfit(Op):
                     par = mompara.tolist()
                     par[3] /= fwsig
                     par[4] /= fwsig
-                    if shape_fixed:
-                        # Moments of a rank-deficient mask give a degenerate
-                        # shape; use the beam, as in the fits above.
+                    if moment_shape_fixed:
+                        # Moments of a rank-deficient mask give a degenerate shape; use the beam, as in the fits above
                         par[3:6] = true_beam
-                    gaul, fgaul = self.flag_gaussians([par], opts,
-                                                      isl_beam, thr_flag, peak, shape, isl.mask_active,
-                                                      fit_image, fitok)
+
+                    gaul, fgaul = self.flag_gaussians([par], opts, moment_beam, thr_flag, peak, shape, isl.mask_active, fit_image, fitok)
+                    gaul_fixed_to_beam = bool(moment_g3_only)
             except ValueError:
                 pass
 
@@ -619,7 +627,7 @@ class Op_gausfit(Op):
             isl_mod = '%s: %i -> %i pix' % (island_modified, isl.size_active, island_modified_npix)
         else:
             isl_mod = ''
-        gaul_mod = [isl_mod] * len(gaul)
+        gaul_mod = [(isl_mod, gaul_fixed_to_beam) for _ in gaul]
         return gaul, fgaul, gaul_mod
 
     def fit_island_iteratively(self, img, isl, iter_ngmax=5, opts=None):
@@ -1220,7 +1228,7 @@ class Gaussian(object):
         cls.specin_freq_def = List(Float(), doc="Frequency per channel, Hz", colname=['Freq'], units=['Hz'])
         cls._definitions_initialized = True
 
-    def __init__(self, img, gaussian, isl_idx, g_idx, flg=0, isl_mod=''):
+    def __init__(self, img, gaussian, isl_idx, g_idx, flg=0, isl_mod='', fixed_to_beam=None):
         """Initialize Gaussian object from fitting data
 
         Parameters:
@@ -1243,6 +1251,9 @@ class Gaussian(object):
         self.jlevel = img.j
         self.flag = flg
         self.isl_mod = isl_mod
+        if fixed_to_beam is None:
+            fixed_to_beam = img.opts.fix_to_beam
+        self.fixed_to_beam = bool(fixed_to_beam)
         self.parameters = gaussian
 
         p = gaussian
@@ -1282,7 +1293,7 @@ class Gaussian(object):
         tot = p[0]*size[0]*size[1]/(bm_pix[0]*bm_pix[1])
         if flg == 0:
             # These are good Gaussians
-            errors = func.get_errors(img, p+[tot], isl.rms, fixed_to_beam=img.opts.fix_to_beam)
+            errors = func.get_errors(img, p+[tot], isl.rms, fixed_to_beam=self.fixed_to_beam)
             self.centre_sky = img.pix2sky(p[1:3])
             self.centre_skyE = img.pix2coord(errors[1:3], self.centre_pix, use_wcs=use_wcs)
             self.size_sky = img.pix2gaus(size, self.centre_pix, use_wcs=use_wcs)  # FWHM in degrees and P.A. east from north
