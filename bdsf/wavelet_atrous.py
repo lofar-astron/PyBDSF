@@ -825,6 +825,7 @@ def check_islands_for_overlap(img, wimg):
                             merged_orig_idx.append(oidx)
 
                     img.islands = [x for x in img.islands if x.island_id not in merged_orig_idx]
+                    img.nisl = len(img.islands)
                     
                     # Inlining of renumber_islands
                     # Replaced the renumber_islands(img) call. The original function initialized a global matrix
