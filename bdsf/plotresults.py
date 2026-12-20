@@ -238,8 +238,8 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
     numy = int(N.ceil(float(len(images))/float(numx)))
     fig = pl.figure(figsize=(max(15, 10.0*float(numy)/float(numx)), 10.0))
     fig.canvas.manager.set_window_title('PyBDSF Fit Results for '+ img.filename)
-    gray_palette = cm.gray
-    gray_palette.set_bad('k')
+    gray_palette = cm.gray.copy()
+    gray_palette.set_bad('#ff8c00')
 
     for i, image in enumerate(images):
         if isinstance(image, N.ndarray):
