@@ -240,10 +240,14 @@ class Op_psf_vary(Op):
                         bar.stop()
 
                         # Interpolate Gaussian parameters
+                        # PA is an axial angle with 180-degree periodicity. Interpolate its doubled-angle representation instead.
+                        pa_cos2 = N.cos(N.deg2rad(2.0 * psf_pa))
+                        pa_sin2 = N.sin(N.deg2rad(2.0 * psf_pa))
+
                         if img.aperture is None:
-                            psf_maps = [psf_maj, psf_min, psf_pa, psfratio]
+                            psf_maps = [psf_maj, psf_min, pa_cos2, pa_sin2, psfratio]
                         else:
-                            psf_maps = [psf_maj, psf_min, psf_pa, psfratio, psfratio_aper]
+                            psf_maps = [psf_maj, psf_min, pa_cos2, pa_sin2, psfratio, psfratio_aper]
                         nimgs = len(psf_maps)
                         bar = statusbar.StatusBar('Interpolating PSF images ................ : ', 0, nimgs)
                         if img.opts.quiet == False:
@@ -254,17 +258,17 @@ class Op_psf_vary(Op):
                             itertools.repeat(image.shape)), numcores=opts.ncores,
                             bar=bar)
                         if img.aperture is None:
-                            psf_maj_int, psf_min_int, psf_pa_int, psf_ratio_int = map_list
+                            (psf_maj_int, psf_min_int, psf_pa_cos2_int, psf_pa_sin2_int, psf_ratio_int) = map_list
                         else:
-                            psf_maj_int, psf_min_int, psf_pa_int, psf_ratio_int, psf_ratio_aper_int = map_list
+                            (psf_maj_int, psf_min_int, psf_pa_cos2_int, psf_pa_sin2_int, psf_ratio_int, psf_ratio_aper_int) = map_list
 
                         # Smooth if desired
                         if img.opts.psf_smooth is not None:
                             sm_scale = img.opts.psf_smooth / img.pix2beam([1.0, 1.0, 0.0])[0] / 3600.0 # pixels
-                            if img.opts.aperture is None:
-                                psf_maps = [psf_maj_int, psf_min_int, psf_pa_int, psf_ratio_int]
+                            if img.aperture is None:
+                                psf_maps = [psf_maj_int, psf_min_int, psf_pa_cos2_int, psf_pa_sin2_int, psf_ratio_int]
                             else:
-                                psf_maps = [psf_maj_int, psf_min_int, psf_pa_int, psf_ratio_int, psf_ratio_aper_int]
+                                psf_maps = [psf_maj_int, psf_min_int, psf_pa_cos2_int, psf_pa_sin2_int, psf_ratio_int, psf_ratio_aper_int]
                             nimgs = len(psf_maps)
                             bar = statusbar.StatusBar('Smoothing PSF images .................... : ', 0, nimgs)
                             if img.opts.quiet == False:
@@ -274,15 +278,23 @@ class Op_psf_vary(Op):
                                 psf_maps, itertools.repeat(sm_scale)), numcores=opts.ncores,
                                 bar=bar)
                             if img.aperture is None:
-                                psf_maj_int, psf_min_int, psf_pa_int, psf_ratio_int = map_list
+                                (psf_maj_int, psf_min_int, psf_pa_cos2_int, psf_pa_sin2_int, psf_ratio_int) = map_list
                             else:
-                                psf_maj_int, psf_min_int, psf_pa_int, psf_ratio_int, psf_ratio_aper_int = map_list
+                                (psf_maj_int, psf_min_int, psf_pa_cos2_int, psf_pa_sin2_int, psf_ratio_int, psf_ratio_aper_int) = map_list
 
                         # Make sure all smoothed, interpolated images are ndarrays
-                        psf_maj_int = N.array(psf_maj_int)
-                        psf_min_int = N.array(psf_min_int)
-                        psf_pa_int = N.array(psf_pa_int)
-                        psf_ratio_int = N.array(psf_ratio_int)
+                        psf_maj_int = N.asarray(psf_maj_int)
+                        psf_min_int = N.asarray(psf_min_int)
+                        psf_pa_cos2_int = N.asarray(psf_pa_cos2_int)
+                        psf_pa_sin2_int = N.asarray(psf_pa_sin2_int)
+                        psf_ratio_int = N.asarray(psf_ratio_int)
+
+                        # Reconstruct PA from its 180-degree periodic representation.
+                        pa_coherence = N.hypot(psf_pa_cos2_int, psf_pa_sin2_int)
+                        psf_pa_int = N.mod(0.5 * N.rad2deg(N.arctan2(psf_pa_sin2_int, psf_pa_cos2_int)), 180.0)
+
+                        # PA is undefined where the interpolated orientation vectors cancel.
+                        psf_pa_int[pa_coherence < 1e-6] = N.nan
                         if img.aperture is None:
                             psf_ratio_aper_int = N.zeros(psf_maj_int.shape, dtype=N.float32)
                         else:
