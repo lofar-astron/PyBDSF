@@ -100,7 +100,6 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
             titles.append('Polarized Intensity Image')
             names.append('ch0_pi')
     if rms_image:
-        img_rms = img.rms_arr
         images.append(img_rms)
         titles.append('Background rms Image')
         names.append('rms')
@@ -121,7 +120,6 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
             titles.append('Gaussian Model Image')
             names.append('gaus_mod')
     if mean_image:
-        img_mean = img.mean_arr
         images.append(img_mean)
         titles.append('Background mean Image')
         names.append('mean')
