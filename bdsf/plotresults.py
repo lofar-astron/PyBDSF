@@ -88,7 +88,7 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
             img_ch0 = img.ch0_arr
             images.append(img_ch0)
             titles.append('Flagged Gaussians')
-        names.append('ch0')
+            names.append('ch0')
     if pi_image:
         if not hasattr(img, 'ch0_pi_arr'):
             print('Polarization module not run. Skipping PI image.')
