@@ -47,15 +47,13 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
         samp_gaul_table_url = None
     do_broadcast = broadcast
 
-    # Define the images. The images are used both by imshow and by the
-    # on_press() and coord_format event handlers
+    # Define the images. The images are used both by imshow and by the on_press() and coord_format event handlers
     pix2sky = img.pix2sky
     sky2pix = img.sky2pix
     gfactor = 2.0 * N.sqrt(2.0 * N.log(2.0))
     pixels_per_beam = 2.0 * N.pi * (img.beam2pix(img.beam)[0] * img.beam2pix(img.beam)[1]) / gfactor**2
 
-    # Keep data available for the 'i' keyboard shortcut,
-    # regardless of which image panels are displayed.
+    # Keep data available for the 'i' keyboard shortcut, regardless of which image panels are displayed.
     img_ch0 = img.ch0_arr
     img_rms = img.rms_arr
     img_mean = img.mean_arr
