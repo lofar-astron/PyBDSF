@@ -362,7 +362,7 @@ class Op_spectralindex(Op):
                     bar1.increment()
                 dumi = Op_rmsimage()
                 mask = N.isnan(image[ichan])
-                Op_rmsimage.map_2d(dumi, image[ichan], mean, rms, mask, *map_opts)
+                Op_rmsimage.map_2d(dumi, image[ichan], mean, rms, mask, *map_opts, log_positions=img.opts.rms_box_log_positions, fill_log_level='debug')
                 rms_spec[ichan,:,:] = rms
                 median_rms[ichan] = N.median(rms)
         else:

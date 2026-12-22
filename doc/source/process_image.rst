@@ -346,6 +346,8 @@ The advanced options are:
       :term:`ini_method` .... 'intensity': Method by which inital guess for fitting of Gaussians is chosen:
                                    'intensity' or 'curvature'
       :term:`kappa_clip` ........... 3.0 : Kappa for clipped mean and rms
+      :term:`rms_box_log_positions` .. 20 : Maximum number of filled rms/mean map cell positions
+                                   to log; 'all' logs every position
       :term:`maxpix_isl` .......... None : Maximum number of pixels with emission per island.
                                    None -> no limit
       :term:`minpix_isl` .......... None : Minimum number of pixels with emission per island.
@@ -548,6 +550,12 @@ The advanced options are:
         noise rms with a value for this parameter ~3-5. A large fraction of
         source pixels, less number of pixels in total, or significant
         non-Gaussianity of the underlying noise will all lead to non-convergence.
+
+    rms_box_log_positions
+        This parameter sets the maximum number of filled rms/mean map cell positions
+        written to the log (default ``20``). Set it to a non-negative integer to
+        change the limit, or to ``'all'`` to log every position. The total number
+        of filled cells is always logged.
 
     maxpix_isl
         This parameter is an integer (default is ``None``) that sets the maximum
