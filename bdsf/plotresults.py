@@ -47,13 +47,16 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
         samp_gaul_table_url = None
     do_broadcast = broadcast
 
-    # Define the images. The images are used both by imshow and by the
-    # on_press() and coord_format event handlers
+    # Define the images. The images are used both by imshow and by the on_press() and coord_format event handlers
     pix2sky = img.pix2sky
     sky2pix = img.sky2pix
     gfactor = 2.0 * N.sqrt(2.0 * N.log(2.0))
-    pixels_per_beam = 2.0 * N.pi * (img.beam2pix(img.beam)[0]
-                                    * img.beam2pix(img.beam)[1]) / gfactor**2
+    pixels_per_beam = 2.0 * N.pi * (img.beam2pix(img.beam)[0] * img.beam2pix(img.beam)[1]) / gfactor**2
+
+    # Keep data available for the 'i' keyboard shortcut, regardless of which image panels are displayed.
+    img_ch0 = img.ch0_arr
+    img_rms = img.rms_arr
+    img_mean = img.mean_arr
 
     # Construct lists of images, titles, etc.
     images = []
@@ -63,12 +66,10 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
     img_gaus_mod = None  # default needed for key press event
     img_shap_mod = None  # default needed for key press event
     if ch0_image:
-        img_ch0 = img.ch0_arr
         images.append(img_ch0)
         titles.append('Original (ch0) Image\n(arbitrary logarithmic scale)')
         names.append('ch0')
     if ch0_islands:
-        img_ch0 = img.ch0_arr
         images.append(img_ch0)
         if hasattr(img, 'ngaus'):
             if hasattr(img, 'ch0_pi_arr'):
@@ -85,7 +86,6 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
         if not hasattr(img, 'ngaus'):
             print('Image was not fit with Gaussians. Skipping display of flagged Gaussians.')
         else:
-            img_ch0 = img.ch0_arr
             images.append(img_ch0)
             titles.append('Flagged Gaussians')
         names.append('ch0')
@@ -98,7 +98,6 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
             titles.append('Polarized Intensity Image')
             names.append('ch0_pi')
     if rms_image:
-        img_rms = img.rms_arr
         images.append(img_rms)
         titles.append('Background rms Image')
         names.append('rms')
@@ -119,7 +118,6 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
             titles.append('Gaussian Model Image')
             names.append('gaus_mod')
     if mean_image:
-        img_mean = img.mean_arr
         images.append(img_mean)
         titles.append('Background mean Image')
         names.append('mean')
