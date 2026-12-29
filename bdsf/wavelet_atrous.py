@@ -23,6 +23,11 @@ from .interface import raw_input_no_history
 from . import statusbar
 
 
+def copy_deconvolved_sizes(dst, src):
+    """Preserve deconvolved sizes when copying wavelet Gaussians."""
+    for attr in ('deconv_size_sky', 'deconv_size_sky_uncorr', 'deconv_size_skyE', 'deconv_size_skyE_uncorr'):
+        setattr(dst, attr, list(getattr(src, attr)))
+
 def _dog_halfmax_sigma(v_prev, v_curr, a_prev, a_curr):
     """Sigma of a Gaussian with the same FWHM as the central lobe of
     a_prev*G(v_prev) - a_curr*G(v_curr) (along one principal axis)."""
@@ -336,6 +341,7 @@ class Op_wavelet_atrous(Op):
                                             if not isl.mask_active[gcenter]:
                                                 gaus_id += 1
                                                 gcp = Gaussian(img, g.parameters[:], isl.island_id, gaus_id, isl_mod=getattr(g, 'isl_mod', ''))
+                                                copy_deconvolved_sizes(gcp, g)
                                                 gcp.gaus_num = gaus_id
                                                 gcp.wisland_id = g.island_id
                                                 gcp.jlevel = j
@@ -722,6 +728,7 @@ def copy_gaussians(img, isl1, isl2):
     for g in isl2.gaul:
         gaus_id += 1
         gcp = Gaussian(img, g.parameters[:], isl1.island_id, gaus_id, isl_mod=getattr(g, 'isl_mod', ''))
+        copy_deconvolved_sizes(gcp, g)
         gcp.gaus_num = gaus_id
         gcp.jlevel = g.jlevel
         if g.jlevel > 0:

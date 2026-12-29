@@ -1270,16 +1270,19 @@ class Gaussian(object):
         size = func.corrected_size(size)  # gives fwhm and P.A.
         self.size_pix = size  # FWHM in pixels and P.A. CCW from +y axis
 
-        # Use img.orig_beam for flux calculation and deconvolution on wavelet
-        # images, as img.beam has been altered to match the wavelet scale.
-        # Note: these are all FWHM sizes.
+        # Separate the beam used for flux calculation from the beam used for deconvolution.
+        # Original beam: needed for correct integrated flux calculation.
         if img.waveletimage:
-            bm_pix = N.array(img.beam2pix(img.orig_beam))
+            bm_pix_flux = N.array(img.beam2pix(img.orig_beam))
         else:
-            bm_pix = N.array(img.beam2pix(img.beam))
+            bm_pix_flux = N.array(img.beam2pix(img.beam))
 
-        # Calculate fluxes, sky sizes, etc. All sizes are FWHM.
-        tot = p[0]*size[0]*size[1]/(bm_pix[0]*bm_pix[1])
+        # Effective beam: includes the additional wavelet smoothing
+        bm_pix_deconv = N.array(img.beam2pix(img.beam))
+
+        # Calculate integrated flux using the original beam
+        tot = p[0]*size[0]*size[1]/(bm_pix_flux[0]*bm_pix_flux[1])
+
         if flg == 0:
             # These are good Gaussians
             errors = func.get_errors(img, p+[tot], isl.rms, fixed_to_beam=img.opts.fix_to_beam)
@@ -1289,7 +1292,7 @@ class Gaussian(object):
             self.size_sky_uncorr = img.pix2gaus(size, self.centre_pix, use_wcs=False)  # FWHM in degrees and P.A. east from +y axis
             self.size_skyE = img.pix2gaus(errors[3:6], self.centre_pix, use_wcs=use_wcs, is_error=True)
             self.size_skyE_uncorr = img.pix2gaus(errors[3:6], self.centre_pix, use_wcs=False, is_error=True)
-            gaus_dc, deconv_status = func.deconv2(bm_pix, size)
+            gaus_dc, deconv_status = func.deconv2(bm_pix_deconv, size)
 
             # Keep the deconvolved sizes returned by deconv2, including degenerate results for unresolved or invalid sources
             self.deconv_size_sky = img.pix2gaus(gaus_dc, self.centre_pix, use_wcs=use_wcs)
