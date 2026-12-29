@@ -8,6 +8,7 @@ if has_pl:
     import matplotlib.cm as cm
     from matplotlib.patches import Ellipse
     from matplotlib import collections
+    from matplotlib.colors import SymLogNorm
 from . import functions as func
 from .const import fwsig
 import numpy as N
@@ -23,6 +24,7 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
     global img_gaus_resid, img_shap_resid, pixels_per_beam, pix2sky
     global vmin, vmax, vmin_cur, vmax_cur, ch0min, ch0max, img_pi
     global low, fig, images, src_list, srcid_cur, sky2pix, markers
+    global resid_vmin, resid_vmax, resid_vmin_cur, resid_vmax_cur
     global img_psf_maj, img_psf_min, img_psf_pa, do_broadcast, samp_client
     global samp_key, samp_gaul_table_url, samp_srl_table_url
 
@@ -211,6 +213,23 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
     ch0max = N.log10(img.max_value + low)
     vmin_cur = vmin
     vmax_cur = vmax
+    # Prepare a shared symmetric logarithmic scale for residual images.
+    resid_max = 0.0
+    for arr, title in zip(images, titles):
+        if 'Residual' in title and isinstance(arr, N.ndarray):
+            finite_values = N.abs(arr[N.isfinite(arr)])
+            if finite_values.size > 0:
+                resid_max = max(resid_max, float(N.max(finite_values)))
+
+    resid_linthresh = max(3.0 * abs(im_rms), 1e-12)
+    resid_limit = max(resid_max, resid_linthresh)
+
+    # Default limits for residual images.
+    resid_vmin = -resid_limit
+    resid_vmax = resid_limit
+    resid_vmin_cur = resid_vmin
+    resid_vmax_cur = resid_vmax
+    resid_norm = SymLogNorm(linthresh=resid_linthresh, linscale=1.0, vmin=resid_vmin, vmax=resid_vmax, base=10)
     origin = 'lower'  # note: origin is used in cmd string below
     colours = ['m', 'b', 'c', 'g', 'y', 'k']  # reserve red ('r') for wavelets
     styles = ['-', '-.', '--']
@@ -218,7 +237,7 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
     print('NOTE -- With the mouse pointer in plot window:')
     print('  Press "i" ........ : Get integrated flux densities and mean rms')
     print('                       values for the visible portion of the image')
-    print('  Press "m" ........ : Change min and max scaling values')
+    print('  Press "m" ........ : Change image/residual scaling values')
     print('  Press "n" ........ : Show / hide island IDs')
     print('  Press "0" ........ : Reset scaling to default')
     if 'seds' in names:
@@ -251,10 +270,10 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
                     ', ' + str(numy) + ', ' + str(i+1) + ', sharex=ax1' + \
                     ', sharey=ax1)'
             exec(cmd, globals())
-            if 'PSF' in titles[i]:
-                im = image  # note: im is used in cmd string below
+            if 'PSF' in titles[i] or 'Residual' in titles[i]:
+                im = image
             else:
-                im = N.log10(image + low)  # note: im is used in cmd string below
+                im = N.log10(image + low)
             if 'Islands' in titles[i]:
                 island_offsets_x = []
                 island_offsets_y = []
@@ -341,12 +360,15 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
                                          linestyle=style, picker=3)
                         gline.flag = g.flag
 
-            if 'PSF' in titles[i]:
+            if 'Residual' in titles[i]:
                 cmd = 'ax' + str(i+1) + ".imshow(N.transpose(im), origin=origin, "\
-                      "interpolation='nearest', cmap=gray_palette)"
+                    "interpolation='nearest', norm=resid_norm, cmap=cm.RdBu_r)"
+            elif 'PSF' in titles[i]:
+                cmd = 'ax' + str(i+1) + ".imshow(N.transpose(im), origin=origin, "\
+                    "interpolation='nearest', cmap=gray_palette)"
             else:
                 cmd = 'ax' + str(i+1) + ".imshow(N.transpose(im), origin=origin, "\
-                      "interpolation='nearest', vmin=vmin, vmax=vmax, cmap=gray_palette)"
+                    "interpolation='nearest', vmin=vmin, vmax=vmax, cmap=gray_palette)"
             exec(cmd)
             cmd = 'ax' + str(i+1) + '.format_coord = format_coord_'+names[i]
             exec(cmd)
@@ -444,68 +466,144 @@ def on_press(event):
     global img_ch0, img_rms, img_mean, img_gaus_mod, img_shap_mod
     global pixels_per_beam, vmin, vmax, vmin_cur, vmax_cur, img_pi
     global ch0min, ch0max, low, fig, images, src_list, srcid_cur
+    global resid_vmin, resid_vmax, resid_vmin_cur, resid_vmax_cur
     global markers
     if event.key == '0':
-        print('Resetting limits to defaults (%.4f -- %.4f Jy/beam)'
-              % (pow(10, vmin)-low, pow(10, vmax)-low))
+        print('Resetting image and residual limits to defaults.')
         axes_list = fig.get_axes()
+
         for axindx, ax in enumerate(axes_list):
             if isinstance(images[axindx], N.ndarray):
                 im = ax.get_images()[0]
-                im.set_clim(vmin, vmax)
+
+                if 'Residual' in ax.get_title():
+                    im.set_clim(resid_vmin, resid_vmax)
+                else:
+                    im.set_clim(vmin, vmax)
+
         vmin_cur = vmin
         vmax_cur = vmax
+        resid_vmin_cur = resid_vmin
+        resid_vmax_cur = resid_vmax
         pl.draw()
+
     if event.key == 'm':
-        # Modify scaling
-        # First check that there are images to modify
-        has_image = False
-        for im in images:
-            if isinstance(im, N.ndarray):
-                has_image = True
-        if not has_image:
+        # Separate regular image scaling from residual scaling.
+        axes_list = fig.get_axes()
+        regular_axes = []
+        residual_axes = []
+
+        for image, ax in zip(images, axes_list):
+            if not isinstance(image, N.ndarray):
+                continue
+
+            if 'Residual' in ax.get_title():
+                residual_axes.append(ax)
+            else:
+                regular_axes.append(ax)
+
+        if not regular_axes and not residual_axes:
             return
-        minscl = 'a'
-        while isinstance(minscl, str):
+
+        # Select which limits to change if both image types are present.
+        if regular_axes and residual_axes:
             try:
-                if minscl == '':
-                    minscl = pow(10, vmin_cur) - low
-                    break
-                minscl = float(minscl)
-            except ValueError:
-                prompt = "Enter min value (current = %.4f Jy/beam) : " % (pow(10, vmin_cur)-low,)
+                choice = raw_input_no_history(
+                    'Change limits for regular images or residuals? [i/r] (default i): '
+                )
+            except RuntimeError:
+                print('Sorry, unable to change scaling.')
+                return
+
+            choice = choice.strip().lower()
+
+            if choice in ('r', 'residual', 'residuals'):
+                is_residual = True
+                target_axes = residual_axes
+            elif choice in ('', 'i', 'image', 'images'):
+                is_residual = False
+                target_axes = regular_axes
+            else:
+                print('Invalid choice!')
+                return
+
+        elif residual_axes:
+            is_residual = True
+            target_axes = residual_axes
+        else:
+            is_residual = False
+            target_axes = regular_axes
+
+        # Get current limits in Jy/beam.
+        if is_residual:
+            current_min = resid_vmin_cur
+            current_max = resid_vmax_cur
+            limit_type = 'residual'
+        else:
+            current_min = pow(10, vmin_cur) - low
+            current_max = pow(10, vmax_cur) - low
+            limit_type = 'image'
+
+        # Read minimum value.
+        def read_limit(label, current):
+            while True:
                 try:
-                    minscl = raw_input_no_history(prompt)
+                    value = raw_input_no_history(
+                        'Enter %s %s value (current = %.4f Jy/beam): ' % (label, limit_type, current)
+                    )
                 except RuntimeError:
                     print('Sorry, unable to change scaling.')
-                    return
-        minscl = N.log10(minscl + low)
-        maxscl = 'a'
-        while isinstance(maxscl, str):
-            try:
-                if maxscl == '':
-                    maxscl = pow(10, vmax_cur) - low
-                    break
-                maxscl = float(maxscl)
-            except ValueError:
-                prompt = "Enter max value (current = %.4f Jy/beam) : " % (pow(10, vmax_cur)-low,)
+                    return None
+
+                if value.strip() == '':
+                    return current
+
                 try:
-                    maxscl = raw_input_no_history(prompt)
-                except RuntimeError:
-                    print('Sorry, unable to change scaling.')
-                    return
-        maxscl = N.log10(maxscl + low)
+                    return float(value)
+                except ValueError:
+                    print('Please enter a valid number.')
+
+        minscl = read_limit('min', current_min)
+        if minscl is None:
+            return
+
+        maxscl = read_limit('max', current_max)
+        if maxscl is None:
+            return
+
+        if not N.isfinite(minscl) or not N.isfinite(maxscl):
+            print('Limits must be finite numbers!')
+            return
+
         if maxscl <= minscl:
             print('Max value must be greater than min value!')
             return
-        axes_list = fig.get_axes()
-        for axindx, ax in enumerate(axes_list):
-            if isinstance(images[axindx], N.ndarray):
+
+        # Apply limits in the appropriate units.
+        if is_residual:
+            for ax in target_axes:
                 im = ax.get_images()[0]
                 im.set_clim(minscl, maxscl)
-        vmin_cur = minscl
-        vmax_cur = maxscl
+
+            resid_vmin_cur = minscl
+            resid_vmax_cur = maxscl
+
+        else:
+            if minscl + low <= 0.0 or maxscl + low <= 0.0:
+                print('Image limits must be greater than -low!')
+                return
+
+            minscl = N.log10(minscl + low)
+            maxscl = N.log10(maxscl + low)
+
+            for ax in target_axes:
+                im = ax.get_images()[0]
+                im.set_clim(minscl, maxscl)
+
+            vmin_cur = minscl
+            vmax_cur = maxscl
         pl.draw()
+
     if event.key == 'c':
         # Change source SED
         # First check that SEDs are being plotted
