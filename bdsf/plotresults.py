@@ -210,6 +210,8 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
     vmax = N.log10(im_mean + im_rms*30.0 + low)
     ch0min = vmin
     ch0max = N.log10(img.max_value + low)
+    vmin_cur = vmin
+    vmax_cur = vmax
     # Prepare a shared symmetric logarithmic scale for residual images.
     resid_max = 0.0
     for arr, title in zip(images, titles):
