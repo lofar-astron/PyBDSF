@@ -703,8 +703,8 @@ def xy_to_radec_str(x, y):
 def make_coord_str(x, y, im, unit='Jy/beam'):
     """Makes the x, y, ra, dec, flux string"""
     rastr, decstr = xy_to_radec_str(x, y)
-    col = int(x + 0.5)
-    row = int(y + 0.5)
+    col = int(N.floor(x + 0.5))
+    row = int(N.floor(y + 0.5))
     numcols, numrows = im.shape
     if col >= 0 and col < numcols\
             and row >= 0 and row < numrows:
