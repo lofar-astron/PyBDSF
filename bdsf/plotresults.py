@@ -341,12 +341,16 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
                                          linestyle=style, picker=3)
                         gline.flag = g.flag
 
-            if 'PSF' in titles[i]:
+            if names[i] == 'psf_pa':
+                im = N.mod(image, 180.0)
                 cmd = 'ax' + str(i+1) + ".imshow(N.transpose(im), origin=origin, "\
-                      "interpolation='nearest', cmap=gray_palette)"
+                    "interpolation='nearest', vmin=0.0, vmax=180.0, cmap=cm.twilight)"
+            elif 'PSF' in titles[i]:
+                cmd = 'ax' + str(i+1) + ".imshow(N.transpose(im), origin=origin, "\
+                    "interpolation='nearest', cmap=gray_palette)"
             else:
                 cmd = 'ax' + str(i+1) + ".imshow(N.transpose(im), origin=origin, "\
-                      "interpolation='nearest', vmin=vmin, vmax=vmax, cmap=gray_palette)"
+                    "interpolation='nearest', vmin=vmin, vmax=vmax, cmap=gray_palette)"
             exec(cmd)
             cmd = 'ax' + str(i+1) + '.format_coord = format_coord_'+names[i]
             exec(cmd)
