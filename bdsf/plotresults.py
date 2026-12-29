@@ -352,7 +352,6 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
                 cmd = 'ax' + str(i+1) + ".imshow(N.transpose(im), origin=origin, "\
                     "interpolation='nearest', vmin=vmin, vmax=vmax, cmap=gray_palette)"
             exec(cmd)
-            exec(cmd)
             cmd = 'ax' + str(i+1) + '.format_coord = format_coord_'+names[i]
             exec(cmd)
             pl.title(titles[i])
