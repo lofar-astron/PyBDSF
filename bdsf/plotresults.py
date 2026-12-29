@@ -8,6 +8,7 @@ if has_pl:
     import matplotlib.cm as cm
     from matplotlib.patches import Ellipse
     from matplotlib import collections
+    from matplotlib.colors import SymLogNorm
 from . import functions as func
 from .const import fwsig
 import numpy as N
@@ -209,8 +210,17 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
     vmax = N.log10(im_mean + im_rms*30.0 + low)
     ch0min = vmin
     ch0max = N.log10(img.max_value + low)
-    vmin_cur = vmin
-    vmax_cur = vmax
+    # Prepare a shared symmetric logarithmic scale for residual images.
+    resid_max = 0.0
+    for arr, title in zip(images, titles):
+        if 'Residual' in title and isinstance(arr, N.ndarray):
+            finite_values = N.abs(arr[N.isfinite(arr)])
+            if finite_values.size > 0:
+                resid_max = max(resid_max, float(N.max(finite_values)))
+
+    resid_linthresh = max(3.0 * abs(im_rms), 1e-12)
+    resid_limit = max(resid_max, resid_linthresh)
+    resid_norm = SymLogNorm(linthresh=resid_linthresh, linscale=1.0, vmin=-resid_limit, vmax=resid_limit, base=10)
     origin = 'lower'  # note: origin is used in cmd string below
     colours = ['m', 'b', 'c', 'g', 'y', 'k']  # reserve red ('r') for wavelets
     styles = ['-', '-.', '--']
@@ -251,10 +261,10 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
                     ', ' + str(numy) + ', ' + str(i+1) + ', sharex=ax1' + \
                     ', sharey=ax1)'
             exec(cmd, globals())
-            if 'PSF' in titles[i]:
-                im = image  # note: im is used in cmd string below
+            if 'PSF' in titles[i] or 'Residual' in titles[i]:
+                im = image
             else:
-                im = N.log10(image + low)  # note: im is used in cmd string below
+                im = N.log10(image + low)
             if 'Islands' in titles[i]:
                 island_offsets_x = []
                 island_offsets_y = []
@@ -341,12 +351,15 @@ def plotresults(img, ch0_image=True, rms_image=True, mean_image=True,
                                          linestyle=style, picker=3)
                         gline.flag = g.flag
 
-            if 'PSF' in titles[i]:
+            if 'Residual' in titles[i]:
                 cmd = 'ax' + str(i+1) + ".imshow(N.transpose(im), origin=origin, "\
-                      "interpolation='nearest', cmap=gray_palette)"
+                    "interpolation='nearest', norm=resid_norm, cmap=cm.RdBu_r)"
+            elif 'PSF' in titles[i]:
+                cmd = 'ax' + str(i+1) + ".imshow(N.transpose(im), origin=origin, "\
+                    "interpolation='nearest', cmap=gray_palette)"
             else:
                 cmd = 'ax' + str(i+1) + ".imshow(N.transpose(im), origin=origin, "\
-                      "interpolation='nearest', vmin=vmin, vmax=vmax, cmap=gray_palette)"
+                    "interpolation='nearest', vmin=vmin, vmax=vmax, cmap=gray_palette)"
             exec(cmd)
             cmd = 'ax' + str(i+1) + '.format_coord = format_coord_'+names[i]
             exec(cmd)
@@ -450,7 +463,7 @@ def on_press(event):
               % (pow(10, vmin)-low, pow(10, vmax)-low))
         axes_list = fig.get_axes()
         for axindx, ax in enumerate(axes_list):
-            if isinstance(images[axindx], N.ndarray):
+            if isinstance(images[axindx], N.ndarray) and 'Residual' not in ax.get_title():
                 im = ax.get_images()[0]
                 im.set_clim(vmin, vmax)
         vmin_cur = vmin
@@ -460,8 +473,9 @@ def on_press(event):
         # Modify scaling
         # First check that there are images to modify
         has_image = False
-        for im in images:
-            if isinstance(im, N.ndarray):
+        axes_list = fig.get_axes()
+        for axindx, im in enumerate(images):
+            if isinstance(im, N.ndarray) and 'Residual' not in axes_list[axindx].get_title():
                 has_image = True
         if not has_image:
             return
@@ -500,7 +514,7 @@ def on_press(event):
             return
         axes_list = fig.get_axes()
         for axindx, ax in enumerate(axes_list):
-            if isinstance(images[axindx], N.ndarray):
+            if isinstance(images[axindx], N.ndarray) and 'Residual' not in ax.get_title():
                 im = ax.get_images()[0]
                 im.set_clim(minscl, maxscl)
         vmin_cur = minscl
