@@ -38,7 +38,7 @@ class Op_wavelet_atrous(Op):
         mylog = mylogger.logging.getLogger("PyBDSF." + img.log + "Wavelet")
 
         if img.opts.atrous_do:
-            if img.nisl == 0:
+            if img.opts.atrous_orig_isl and img.nisl == 0:
                 mylog.warning("No islands found. Skipping wavelet decomposition.")
                 img.completed_Ops.append('wavelet_atrous')
                 return
@@ -847,7 +847,7 @@ def check_islands_for_overlap(img, wimg):
                 # The current approach relies on local slices img.pyrank[bbox]
                 
             else:
-                isl_id = img.islands[-1].island_id + 1
+                isl_id = img.islands[-1].island_id + 1 if img.islands else 0
                 # Applied cached bbox tuple to attribute slices
                 # Utilizing the cached bbox variable when pulling slices for: image, mean, and rms arrays
                 # avoids calling tuple() multiple times
