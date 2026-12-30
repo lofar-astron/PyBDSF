@@ -207,7 +207,7 @@ class Op_polarisation(Op):
                             else:
                                 rms_img = img.rms_arr
                             if len(rms_img.shape) > 1:
-                                rms_isl = rms_img[tuple(isl.bbox)].mean()
+                                rms_isl = N.nanmean(rms_img[tuple(isl.bbox)])  # NaN = blanked
                             else:
                                 rms_isl = rms_img
                             errors[sind] = func.get_errors(img, p, rms_isl)[6::7]

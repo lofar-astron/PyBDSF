@@ -60,3 +60,14 @@ def test_error_of_each_gaussian(tmp_path):
     assert len(img.gaussians) >= 2
     for g in img.gaussians:
         assert g.total_fluxE_Q == pytest.approx(g.total_fluxE, rel=0.2)
+
+
+def test_errors_next_to_blanked_pixels(tmp_path):
+    d = np.array([[a * gaussian(SHAPE, 0.1, 60, 60, 5.0) + noise(SHAPE, k)]
+                  for k, a in enumerate(STOKES)])
+    d[:, :, :56] = np.nan
+    kw = dict(KW, rms_map=True, rms_box=(30, 10))
+    src = bdsf.process_image(
+        write_image(tmp_path / "im.fits", d),
+        polarisation_do=True, pi_fit=False, **kw).sources[0]
+    assert np.isfinite(src.total_fluxE_Q) and src.lpol_fraction > 0.1
