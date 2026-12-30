@@ -95,3 +95,19 @@ def test_beam_scales_from_lowest_frequency(tmp_path):
     fn = write_image(tmp_path / "cube.fits", cube([5.0] * 4), freqs=FREQS[::-1])
     img = bdsf.process_image(fn, spectralindex_do=True, **KW)
     assert max(b[0] for b in img.beam_spectrum) == pytest.approx(0.005)
+
+
+def test_error_of_each_gaussian_per_channel(tmp_path):
+    shape = (120, 120)
+    data = np.array([[
+        noise(shape, seed=k)
+        + gaussian(shape, 1.0, 60, 60, 5.0)
+        + gaussian(shape, 0.2, 66, 60, 15.0)
+        for k in range(4)
+    ]])
+    fn = write_image(tmp_path / "multi.fits", data, freqs=FREQS)
+    img = bdsf.process_image(
+        fn, spectralindex_do=True, beam_sp_derive=False, group_by_isl=True, **KW)
+    assert len(img.gaussians) >= 2
+    for g in img.gaussians:
+        assert np.mean(g.specin_fluxE) == pytest.approx(g.total_fluxE * 2.0, rel=0.2)

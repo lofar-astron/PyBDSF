@@ -563,7 +563,7 @@ class Op_spectralindex(Op):
                 # channels instead
                 rms_isl = N.nanmean(clip_rms)
             if not N.isnan(rms_isl):
-                errors[cind] = func.get_errors(img, p, rms_isl, bm_pix=(bm_pix[0]*fwsig, bm_pix[1]*fwsig, bm_pix[2]))[6]
+                errors[cind] = func.get_errors(img, p, rms_isl, bm_pix=(bm_pix[0]*fwsig, bm_pix[1]*fwsig, bm_pix[2]))[6::7]
             self.reset_size(gg)
 
         return total_flux, errors
