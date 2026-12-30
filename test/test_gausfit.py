@@ -2,7 +2,10 @@
 from types import SimpleNamespace
 
 import numpy as N
+import pytest
+from astropy.io import fits
 
+import bdsf
 from bdsf._cbdsm import MGFunction
 from bdsf.gausfit import Op_gausfit, _can_fit_gaussian_shape, _fit_beam
 
@@ -90,3 +93,30 @@ def test_add_gaussian_numpy_scalars():
     params = [N.float32(1.0), N.int64(3), N.int32(4), N.float32(1.5), 1.5, 0.0]
     assert Op_gausfit().add_gaussian(fcn, params, image.size)
     assert len(fcn.parameters) == 1
+
+
+def test_background_of_large_islands(tmp_path):
+    """An island above splitisl_maxsize that is not split needs its background subtracted."""
+    shape = (200, 200)
+    fwhm_scale = N.sqrt(8 * N.log(2))
+    x, y = N.mgrid[:shape[0], :shape[1]]
+    src = 0.02 * N.exp(-0.5 * fwhm_scale**2 * ((x - 100)**2 + (y - 100)**2) / 22.0**2)
+    im = N.random.default_rng(0).normal(scale=1e-3, size=shape) + 0.003 + src
+    hdr = fits.Header()
+    cdelt = 0.001
+    for i, (ctype, crval, step, crpix) in enumerate((
+            ("RA---SIN", 180.0, -cdelt, shape[0] / 2 + 1),
+            ("DEC--SIN", 45.0, cdelt, shape[1] / 2 + 1),
+            ("FREQ", 150e6, 1e6, 1),
+            ("STOKES", 1, 1, 1)), 1):
+        hdr[f"CTYPE{i}"], hdr[f"CRVAL{i}"] = ctype, crval
+        hdr[f"CDELT{i}"], hdr[f"CRPIX{i}"] = step, crpix
+    hdr["BMAJ"] = hdr["BMIN"] = 5.0 * cdelt
+    hdr["BPA"], hdr["EQUINOX"] = 0.0, 2000.0
+    fn = str(tmp_path / "large_island.fits")
+    fits.writeto(fn, im.astype(N.float32)[None, None].swapaxes(2, 3), hdr)
+
+    img = bdsf.process_image(
+        fn, quiet=True, ncores=1, thresh="hard", rms_map=False, mean_map="const")
+    isl = max(img.islands, key=lambda i: i.size_active)
+    assert sum(g.total_flux for g in isl.gaul) == pytest.approx(0.02 * 22**2 / 25, rel=0.03)

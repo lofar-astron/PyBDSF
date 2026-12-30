@@ -381,7 +381,6 @@ class Op_gausfit(Op):
                     fgaul = fgaul + sfgaul
                     gaul_mod = gaul_mod + sgaul_mod
             else:
-                isl.islmean = 0.0
                 if opts.peak_fit and size > peak_size:
                     gaul, fgaul, gaul_mod = self.fit_island_iteratively(img, isl, iter_ngmax=iter_ngmax, opts=opts)
                 else:
