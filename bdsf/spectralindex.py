@@ -96,16 +96,15 @@ class Op_spectralindex(Op):
                     e_total_flux = e_unavg_total_flux
                     freq_av = unav_freqs
                     nchan = chan_images.shape[0]
-                    nchan_prev = nchan
+                    rms_min = N.nanmin(chan_rms)/N.sqrt(nmax_to_avg)  # rms after averaging nmax_to_avg channels
                     while min(n_good_chan_per_gaus) < 2 and nchan > 2:
                         avimages, beamlist, freq_av, crms_av = self.windowaverage_cube(chan_images, rms_desired, chan_rms,
                                     c_wts, sbeam, freqin, nmax_to_avg=nmax_to_avg)
                         total_flux, e_total_flux = self.fit_channels(img, avimages, crms_av, src, beamlist)
                         gaus_mask, n_good_chan_per_gaus = self.mask_upper_limits(total_flux, e_total_flux, snr_desired)
                         nchan = avimages.shape[0]
-                        if nchan == nchan_prev:
-                            break
-                        nchan_prev = nchan
+                        if rms_desired <= rms_min:
+                            break  # no further averaging possible
                         rms_desired *= 0.8
 
                     # Now fit Gaussian fluxes to obtain spectral indices.
@@ -160,7 +159,6 @@ class Op_spectralindex(Op):
                         e_total_flux = e_unavg_total_flux
                         freq_av = unav_freqs
                         nchan = chan_images.shape[0]
-                        nchan_prev = nchan
                         while n_good_chan < 2 and nchan > 2:
                             avimages, beamlist, freq_av, crms_av = self.windowaverage_cube(chan_images, rms_desired, chan_rms,
                                         c_wts, sbeam, freqin, nmax_to_avg=nmax_to_avg)
@@ -169,9 +167,8 @@ class Op_spectralindex(Op):
                             src_e_total_flux = N.sqrt(N.sum(N.power(e_total_flux, 2.0), 1))
                             src_mask, n_good_chan = self.mask_upper_limits(src_total_flux, src_e_total_flux, snr_desired)
                             nchan = avimages.shape[0]
-                            if nchan == nchan_prev:
-                                break
-                            nchan_prev = nchan
+                            if rms_desired <= rms_min:
+                                break  # no further averaging possible
                             rms_desired *= 0.8
 
                         # Now fit source for spectral index.
@@ -459,7 +456,7 @@ class Op_spectralindex(Op):
         for ichan, avg_list in enumerate(chan_list):
             if len(avg_list) > 1:
                 imageout[ichan], dum = avspc_blanks(avg_list, imagein, crms, c_wts)
-                chan_slice = slice(avg_list[0], avg_list[1]+1)
+                chan_slice = slice(avg_list[0], avg_list[-1]+1)
                 beamlist.append(tuple(N.mean(sbeam[chan_slice], axis=0)))
                 freq_av[ichan] = N.mean(freqin[chan_slice])
                 crms_av[ichan] = 1.0/sqrt(N.sum(1.0/crms[chan_slice]**2))
@@ -513,7 +510,7 @@ class Op_spectralindex(Op):
             if start <= max(chan_list[0]):
                 # This means we cannot get two averaged channels with desired rms,
                 # so just average remaining channels
-                chan_list.append(range(max(chan_list[0]), nchan))
+                chan_list.append(range(max(chan_list[0])+1, nchan))
             else:
                 # First append any channels between those averaged at the start
                 # and those at the end
