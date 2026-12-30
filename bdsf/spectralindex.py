@@ -43,15 +43,14 @@ class Op_spectralindex(Op):
             if shp[1] > 1:
                 # calc freq, beam_spectrum for nchan channels
                 self.freq_beamsp_unav(img)
-                sbeam = img.beam_spectrum
-                freqin = img.freq
 
                 # calc initial channel flags if needed
                 iniflags = self.iniflag(img)
                 img.specind_iniflags = iniflags
                 good_chans = N.where(iniflags == False)
                 unav_image = img.image_arr[0][good_chans]
-                unav_freqs = freqin[good_chans]
+                unav_freqs = img.freq[good_chans]
+                sbeam = [bm for bm, flagged in zip(img.beam_spectrum, iniflags) if not flagged]
                 nmax_to_avg = img.opts.specind_maxchan
                 nchan = unav_image.shape[0]
                 mylogger.userinfo(mylog, 'Number of channels remaining after initial flagging', str(nchan))
@@ -62,7 +61,7 @@ class Op_spectralindex(Op):
                 bar1 = statusbar.StatusBar('Determing rms for channels in image ..... : ', 0, nchan)
                 if img.opts.quiet == False:
                     bar1.start()
-                rms_spec = self.rms_spectrum(img, unav_image) # bar1 updated here
+                rms_spec = self.rms_spectrum(img, unav_image, img.channel_clippedrms[good_chans]) # bar1 updated here
 
                 bar2 = statusbar.StatusBar('Calculating spectral indices for sources  : ', 0, img.nsrc)
                 c_wts = img.opts.collapse_wt
@@ -78,7 +77,7 @@ class Op_spectralindex(Op):
                     # allowing only the normalization to vary.
                     chan_images = unav_image[:, isl_bbox[0], isl_bbox[1]]
                     chan_rms = rms_spec[:, isl_bbox[0], isl_bbox[1]]
-                    beamlist = img.beam_spectrum
+                    beamlist = sbeam
                     unavg_total_flux, e_unavg_total_flux = self.fit_channels(img, chan_images, chan_rms, src, beamlist)
 
                     # Check for upper limits and mask. gaus_mask is array of (N_channels x N_gaussians)
@@ -99,7 +98,7 @@ class Op_spectralindex(Op):
                     rms_min = N.nanmin(chan_rms)/N.sqrt(nmax_to_avg)  # rms after averaging nmax_to_avg channels
                     while min(n_good_chan_per_gaus) < 2 and nchan > 2:
                         avimages, beamlist, freq_av, crms_av = self.windowaverage_cube(chan_images, rms_desired, chan_rms,
-                                    c_wts, sbeam, freqin, nmax_to_avg=nmax_to_avg)
+                                    c_wts, sbeam, unav_freqs, nmax_to_avg=nmax_to_avg)
                         total_flux, e_total_flux = self.fit_channels(img, avimages, crms_av, src, beamlist)
                         gaus_mask, n_good_chan_per_gaus = self.mask_upper_limits(total_flux, e_total_flux, snr_desired)
                         nchan = avimages.shape[0]
@@ -161,7 +160,7 @@ class Op_spectralindex(Op):
                         nchan = chan_images.shape[0]
                         while n_good_chan < 2 and nchan > 2:
                             avimages, beamlist, freq_av, crms_av = self.windowaverage_cube(chan_images, rms_desired, chan_rms,
-                                        c_wts, sbeam, freqin, nmax_to_avg=nmax_to_avg)
+                                        c_wts, sbeam, unav_freqs, nmax_to_avg=nmax_to_avg)
                             total_flux, e_total_flux = self.fit_channels(img, avimages, crms_av, src, beamlist)
                             src_total_flux = N.sum(total_flux, 1) # sum over all Gaussians in source to obtain total fluxes in each channel
                             src_e_total_flux = N.sqrt(N.sum(N.power(e_total_flux, 2.0), 1))
@@ -336,7 +335,7 @@ class Op_spectralindex(Op):
         img.beam_spectrum = sbeam
 
 ####################################################################################
-    def rms_spectrum(self, img, image):
+    def rms_spectrum(self, img, image, clippedrms):
         from .rmsimage import Op_rmsimage
         global bar1
         mylog = img.mylog
@@ -367,12 +366,12 @@ class Op_spectralindex(Op):
             for ichan in range(nchan):
                 if bar1.started:
                     bar1.increment()
-                rms_spec[ichan,:,:] = img.channel_clippedrms[ichan]
+                rms_spec[ichan,:,:] = clippedrms[ichan]
             median_rms = rms_spec
         if bar1.started:
             bar1.stop()
 
-        str1 = " ".join(["%9.4e" % n for n in img.channel_clippedrms])
+        str1 = " ".join(["%9.4e" % n for n in clippedrms])
         if rms_map:
             mylog.debug('%s %s ' % ('Median rms of channels : ', str1))
             mylog.info('RMS image made for each channel')

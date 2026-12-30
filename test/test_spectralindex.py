@@ -79,3 +79,13 @@ def test_averaging_faint_channels(tmp_path):
         fn, spectralindex_do=True, beam_sp_derive=False, specind_snr=8.0, **KW)
     assert np.isfinite(img.sources[0].spec_indx)
     assert img.sources[0].spec_indx == pytest.approx(-0.5, abs=0.35)
+
+
+def test_flagged_channel(tmp_path):
+    beams = [12.0, 5.0, 5.0, 5.0]
+    fn = write_image(tmp_path / "cube.fits", cube(beams), freqs=FREQS)
+    img = bdsf.process_image(
+        fn, spectralindex_do=True, flagchan_list=[0], collapse_av=[1, 2, 3],
+        fix_to_beam=True,
+        beam_spectrum=[(b * 0.001, b * 0.001, 0.0) for b in beams], **KW)
+    assert img.sources[0].spec_indx == pytest.approx(-0.8, abs=0.03)
