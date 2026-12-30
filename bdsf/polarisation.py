@@ -207,10 +207,10 @@ class Op_polarisation(Op):
                             else:
                                 rms_img = img.rms_arr
                             if len(rms_img.shape) > 1:
-                                rms_isl = rms_img[tuple(isl.bbox)].mean()
+                                rms_isl = N.nanmean(rms_img[tuple(isl.bbox)])  # NaN = blanked
                             else:
                                 rms_isl = rms_img
-                            errors[sind] = func.get_errors(img, p, rms_isl)[6]
+                            errors[sind] = func.get_errors(img, p, rms_isl)[6::7]
 
                     # Now, assign fluxes to each Gaussian.
                     src_flux_I = 0.0
@@ -547,16 +547,12 @@ def renumber_islands(img):
 
     Also renumbers the pyrank image.
     """
+    img.pyrank = N.full(img.pyrank.shape, -1, dtype=N.int32)
     for i, isl in enumerate(img.islands):
         isl.island_id = i
-        for g in isl.gaul:
-            g.island_id = i
-        for dg in isl.dgaul:
-            dg.island_id = i
-        if i == 0:
-            img.pyrank[tuple(isl.bbox)] = N.invert(isl.mask_active) - 1
-        else:
-            img.pyrank[tuple(isl.bbox)] = N.invert(isl.mask_active) * isl.island_id - isl.mask_active
+        for obj in isl.gaul + isl.dgaul + isl.sources + isl.dsources:
+            obj.island_id = i
+        img.pyrank[tuple(isl.bbox)][~isl.mask_active] = i
     gaussian_list = [g for isl in img.islands for g in isl.gaul]
     img.gaussians = gaussian_list
 

@@ -75,8 +75,8 @@ class Op_collapse(Op):
                                               'done on channel', '%i (%.3f MHz)' % \
                                               (chan0, img.frequency/1e6))
                     else:
-                        ch0[:] = img.image_arr[ipol, chan0][:]
-                        img.__setattr__(ch0images[ipol][:], ch0)
+                        ch0 = img.image_arr[ipol, chan0]
+                        img.__setattr__(ch0images[ipol], ch0)
 
                 elif c_mode == 'average':
                     if not hasblanks:
