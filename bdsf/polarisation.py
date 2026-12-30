@@ -547,16 +547,12 @@ def renumber_islands(img):
 
     Also renumbers the pyrank image.
     """
+    img.pyrank = N.full(img.pyrank.shape, -1, dtype=N.int32)
     for i, isl in enumerate(img.islands):
         isl.island_id = i
-        for g in isl.gaul:
-            g.island_id = i
-        for dg in isl.dgaul:
-            dg.island_id = i
-        if i == 0:
-            img.pyrank[tuple(isl.bbox)] = N.invert(isl.mask_active) - 1
-        else:
-            img.pyrank[tuple(isl.bbox)] = N.invert(isl.mask_active) * isl.island_id - isl.mask_active
+        for obj in isl.gaul + isl.dgaul + isl.sources + isl.dsources:
+            obj.island_id = i
+        img.pyrank[tuple(isl.bbox)][~isl.mask_active] = i
     gaussian_list = [g for isl in img.islands for g in isl.gaul]
     img.gaussians = gaussian_list
 

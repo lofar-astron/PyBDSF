@@ -71,3 +71,24 @@ def test_errors_next_to_blanked_pixels(tmp_path):
         write_image(tmp_path / "im.fits", d),
         polarisation_do=True, pi_fit=False, **kw).sources[0]
     assert np.isfinite(src.total_fluxE_Q) and src.lpol_fraction > 0.1
+
+
+def test_island_ids_of_pi_sources(tmp_path):
+    d = np.array([[noise(SHAPE, k)] for k in range(4)])
+    x, y = np.mgrid[:SHAPE[0], :SHAPE[1]]
+    u = ((x - 45) + (y - 45)) / np.sqrt(2)
+    v = (-(x - 45) + (y - 45)) / np.sqrt(2)
+    d[0, 0] += 0.1 * np.exp(-0.5 * FWHM**2 * ((u / 30.0)**2 + (v / 5.0)**2))
+    d[0, 0] += gaussian(SHAPE, 0.1, 35, 55, 5.0)
+    d[1, 0] += gaussian(SHAPE, 0.1, 95, 95, 5.0)
+    kw = dict(KW, mean_map="default")
+    img = bdsf.process_image(
+        write_image(tmp_path / "im.fits", d), polarisation_do=True, **kw)
+    assert len(img.sources) == 3
+    for src in img.sources:
+        assert src in img.islands[src.island_id].sources
+        assert src.gaussians[0].island_id == src.island_id
+    mask = np.zeros(SHAPE, dtype=bool)
+    for isl in img.islands:
+        mask[tuple(isl.bbox)] |= ~isl.mask_active
+    assert (img.pyrank > -1).sum() == mask.sum()
