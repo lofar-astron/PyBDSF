@@ -95,7 +95,7 @@ class Op_spectralindex(Op):
                     e_total_flux = e_unavg_total_flux
                     freq_av = unav_freqs
                     nchan = chan_images.shape[0]
-                    rms_min = N.nanmin(chan_rms)/N.sqrt(nmax_to_avg)  # rms after averaging nmax_to_avg channels
+                    rms_min = N.nanmin(chan_rms)/N.sqrt(nmax_to_avg) if nchan > 2 else 0.0  # rms after averaging nmax_to_avg channels
                     while min(n_good_chan_per_gaus) < 2 and nchan > 2:
                         avimages, beamlist, freq_av, crms_av = self.windowaverage_cube(chan_images, rms_desired, chan_rms,
                                     c_wts, sbeam, unav_freqs, nmax_to_avg=nmax_to_avg)

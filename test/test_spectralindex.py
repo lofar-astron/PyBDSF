@@ -111,3 +111,13 @@ def test_error_of_each_gaussian_per_channel(tmp_path):
     assert len(img.gaussians) >= 2
     for g in img.gaussians:
         assert np.mean(g.specin_fluxE) == pytest.approx(g.total_fluxE * 2.0, rel=0.2)
+
+
+def test_all_channels_flagged(tmp_path):
+    fn = write_image(tmp_path / "allflag.fits", cube([5.0] * 4), freqs=FREQS)
+    img = bdsf.process_image(
+        fn, spectralindex_do=True, flagchan_list=[0, 1, 2, 3],
+        flagchan_rms=False, **KW)
+    assert len(img.sources) == 1
+    assert np.isnan(img.sources[0].spec_indx)
+    assert np.isnan(img.gaussians[0].spec_indx)
