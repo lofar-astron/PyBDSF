@@ -48,3 +48,15 @@ def test_single_channel_mode(tmp_path):
     np.testing.assert_allclose(
         [src.total_flux, src.total_flux_Q, src.total_flux_U, src.total_flux_V],
         STOKES, atol=0.02)
+
+
+def test_error_of_each_gaussian(tmp_path):
+    d = [[a * (gaussian(SHAPE, 1.0, 60, 60, 5.0)
+               + gaussian(SHAPE, 0.2, 66, 60, 15.0)) + noise(SHAPE, k)]
+         for k, a in enumerate(STOKES)]
+    img = bdsf.process_image(
+        write_image(tmp_path / "im.fits", d),
+        polarisation_do=True, pi_fit=False, group_by_isl=True, **KW)
+    assert len(img.gaussians) >= 2
+    for g in img.gaussians:
+        assert g.total_fluxE_Q == pytest.approx(g.total_fluxE, rel=0.2)

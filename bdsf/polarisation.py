@@ -210,7 +210,7 @@ class Op_polarisation(Op):
                                 rms_isl = rms_img[tuple(isl.bbox)].mean()
                             else:
                                 rms_isl = rms_img
-                            errors[sind] = func.get_errors(img, p, rms_isl)[6]
+                            errors[sind] = func.get_errors(img, p, rms_isl)[6::7]
 
                     # Now, assign fluxes to each Gaussian.
                     src_flux_I = 0.0
