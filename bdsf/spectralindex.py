@@ -325,10 +325,12 @@ class Op_spectralindex(Op):
                 # frequency
                 if img.opts.beam_sp_derive:
                     # Adjust channel beam sizes assuming that the beam scales as 1/nu
+                    # and that the header beam is for the lowest frequency
                     # Note: beam is (major, minor, pos. angle)
+                    freq_min = N.min(img.freq)
                     for ichan in range(shp[1]):
-                        sbeam.append((img.beam[0] * img.freq[0] / img.freq[ichan],
-                                     img.beam[1] * img.freq[0] / img.freq[ichan],
+                        sbeam.append((img.beam[0] * freq_min / img.freq[ichan],
+                                     img.beam[1] * freq_min / img.freq[ichan],
                                      img.beam[2]))
                 else:
                     sbeam = [img.beam] * shp[1]

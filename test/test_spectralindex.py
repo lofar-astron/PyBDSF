@@ -89,3 +89,9 @@ def test_flagged_channel(tmp_path):
         fix_to_beam=True,
         beam_spectrum=[(b * 0.001, b * 0.001, 0.0) for b in beams], **KW)
     assert img.sources[0].spec_indx == pytest.approx(-0.8, abs=0.03)
+
+
+def test_beam_scales_from_lowest_frequency(tmp_path):
+    fn = write_image(tmp_path / "cube.fits", cube([5.0] * 4), freqs=FREQS[::-1])
+    img = bdsf.process_image(fn, spectralindex_do=True, **KW)
+    assert max(b[0] for b in img.beam_spectrum) == pytest.approx(0.005)
