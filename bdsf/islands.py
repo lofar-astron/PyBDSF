@@ -254,7 +254,7 @@ class Op_islands(Op):
                 f"above maxpix_isl: {n_large}, "
                 f"no pixel above thresh_pix: {n_no_peak}. "
                 f"Total rejected flux: {rejected_flux:.3f} {flux_unit}. "
-                "(Rejection reasons may overlap.)")
+                "(Rejection reasons may overlap. A high number of rejected candidates is normal and is not necessarily a cause for concern.)")
             )
 
         res = []
