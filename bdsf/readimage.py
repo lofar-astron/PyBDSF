@@ -260,8 +260,8 @@ class Op_readimage(Op):
                 brot = self.get_rot(img, location) # rotation delta CCW (in degrees) between N and +y axis of image
                 ra_dist_pix = N.sqrt( (x * N.cos(brot * N.pi / 180.0))**2 + (y * N.sin(brot * N.pi / 180.0))**2 )
                 dec_dist_pix = N.sqrt( (x * N.sin(brot * N.pi / 180.0))**2 + (y * N.cos(brot * N.pi / 180.0))**2 )
-                s1 = self.pixdist2angdist(img, ra_dist_pix, 90.0 - brot, location=location)
-                s2 = self.pixdist2angdist(img, dec_dist_pix, 0.0 - brot, location=location)
+                s1 = self.pixdist2angdist(img, ra_dist_pix, 90.0 + brot, location=location)
+                s2 = self.pixdist2angdist(img, dec_dist_pix, brot, location=location)
             else:
                 x, y = pix
                 s1 = abs(x * cdelt1)
@@ -519,10 +519,10 @@ class Op_readimage(Op):
             x1, y1 = location
 
         pa_pix = self.get_rot(img, location)
-        x0 = x1 - 10.0 * N.sin( (pa + pa_pix) * N.pi / 180.0 )
+        x0 = x1 + 10.0 * N.sin( (pa + pa_pix) * N.pi / 180.0 )
         y0 = y1 - 10.0 * N.cos( (pa + pa_pix) * N.pi / 180.0 )
         ra0, dec0 = img.pix2sky([x0, y0])
-        x2 = x1 + 10.0 * N.sin( (pa + pa_pix) * N.pi / 180.0 )
+        x2 = x1 - 10.0 * N.sin( (pa + pa_pix) * N.pi / 180.0 )
         y2 = y1 + 10.0 * N.cos( (pa + pa_pix) * N.pi / 180.0 )
         ra2, dec2 = img.pix2sky([x2, y2])
 
@@ -560,7 +560,7 @@ class Op_readimage(Op):
         cos_pa = N.cos(pa_rad)
         half_dist = pixdist / 2.0
         
-        dx = half_dist * sin_pa
+        dx = -half_dist * sin_pa  # CCW from +y is towards -x
         dy = half_dist * cos_pa
 
         x0 = x1 - dx
